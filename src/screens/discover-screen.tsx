@@ -1,43 +1,52 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { button } from "@/components/button";
 import { FocusingPicture } from "@/components/focusing-picture";
+import { HelpPanel } from "@/components/help-panel";
+import { TopBar } from "@/components/top-bar";
 import { WithProject } from "@/components/with-project";
-import { Wordmark } from "@/components/wordmark";
-import { sampleImage } from "@/modules/image-generation/samples";
-import { updateProject } from "@/modules/projects/store";
+import { fill } from "@/i18n/fill";
+import { useLocale } from "@/i18n/client";
+import { DOMAIN_LABELS } from "@/modules/goal-intelligence/domains";
+import { DOMAIN_IDS, type DomainId } from "@/modules/goal-intelligence/types";
+import { api } from "@/modules/projects/api";
+import { freshDream, updateProject } from "@/modules/projects/store";
 import type { DreamProject } from "@/modules/projects/types";
-import {
-  activeQuestions,
-  firstUnanswered,
-  progress,
-  withAnswer,
-} from "@/modules/questionnaire/engine";
-import type {
-  AnswerValue,
-  MultiQuestion,
-  Question,
-  SingleQuestion,
-  TextQuestion,
-} from "@/modules/questionnaire/types";
-import { trackFor } from "@/modules/roadmap/track";
+import { firstOpen, usualLength, withAnswer, withGroup } from "@/modules/questionnaire/interview";
+import { saidText, toExchanges, type Answer } from "@/modules/questionnaire/types";
+import { AnswerForm } from "./answer-form";
+
+type Problem = "failed" | "support" | "declined";
 
 export function DiscoverScreen() {
-  return <WithProject>{(project) => <Discover key={project.id} project={project} />}</WithProject>;
+  const reviewing = useSearchParams().has("review");
+  const asked = useSearchParams().get("q");
+  return (
+    <WithProject>
+      {(project) =>
+        reviewing && !asked ? <Review project={project} /> : <Discover key={project.id} project={project} reviewing={reviewing} />
+      }
+    </WithProject>
+  );
 }
 
-function Discover({ project }: { project: DreamProject }) {
+function Discover({ project, reviewing }: { project: DreamProject; reviewing: boolean }) {
   const router = useRouter();
+  const { m } = useLocale();
   const requested = useSearchParams().get("q");
   const heading = useRef<HTMLHeadingElement>(null);
   const shownBefore = useRef<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
 
-  const questions = activeQuestions(project);
-  const question =
-    questions.find((q) => q.id === requested) ?? firstUnanswered(project) ?? questions[0];
+  const { questions } = project;
+  const question = questions.find((q) => q.id === requested) ?? firstOpen(project) ?? questions[questions.length - 1];
   const index = questions.indexOf(question);
+  const total = usualLength(project);
+  const suffix = reviewing ? "&review=1" : "";
 
   // Tell screen readers and keyboards that the question changed.
   useEffect(() => {
@@ -48,24 +57,47 @@ function Discover({ project }: { project: DreamProject }) {
     shownBefore.current = question.id;
   }, [question.id]);
 
-  function answer(value: AnswerValue) {
-    const answers = withAnswer(project, question.id, value);
-    updateProject(project.id, { answers });
-    const next = activeQuestions({ ...project, answers })[index + 1];
-    if (next) window.history.pushState(null, "", `?q=${next.id}`);
-    else router.push("/photo");
+  const show = (id: string) => window.history.pushState(null, "", `?q=${id}${suffix}`);
+
+  /** Moves to the next open question, fetching more until there are none. */
+  async function advance(from: DreamProject) {
+    let current = from;
+    setBusy(true);
+    setProblem(null);
+    try {
+      for (;;) {
+        const open = firstOpen(current);
+        if (open) return show(open.id);
+        if (current.interviewDone) return router.push(reviewing ? "/discover?review=1" : "/photo");
+        const next = await api.questions(current.context!, toExchanges(current.questions, current.answers));
+        if (next.status !== "ok") return setProblem(next.status);
+        const patch = { ...withGroup(current, next), preview: next.preview };
+        updateProject(current.id, patch);
+        current = { ...current, ...patch };
+      }
+    } catch {
+      setProblem("failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function answer(value: Answer) {
+    const patch = withAnswer(project, question.id, value);
+    updateProject(project.id, patch);
+    void advance({ ...project, ...patch });
   }
 
   return (
     <main className="flex min-h-svh flex-col lg:grid lg:grid-cols-[1fr_1.1fr]">
       <div className="relative h-[27svh] min-h-44 shrink-0 lg:sticky lg:top-0 lg:h-svh">
         <FocusingPicture
-          image={sampleImage(`${trackFor(project)}-1`)}
-          amount={progress(project) * 0.82}
+          image={project.preview ?? { kind: "none" }}
+          amount={(Object.keys(project.answers).length / total) * 0.82}
           sizes="(min-width: 1024px) 80vw, 100vw"
         />
-        <div className="absolute inset-x-0 top-0 bg-linear-to-b from-night/80 to-transparent px-[clamp(1.25rem,5vw,3.5rem)] py-2">
-          <Wordmark />
+        <div className="absolute inset-x-0 top-0 bg-linear-to-b from-night/80 to-transparent px-[clamp(1.25rem,5vw,3.5rem)]">
+          <TopBar />
         </div>
       </div>
 
@@ -74,182 +106,146 @@ function Discover({ project }: { project: DreamProject }) {
           {index > 0 ? (
             <button
               type="button"
-              onClick={() =>
-                window.history.pushState(null, "", `?q=${questions[index - 1].id}`)
-              }
+              onClick={() => show(questions[index - 1].id)}
               className="-ml-2 min-h-11 px-2 hover:text-screen"
             >
-              Back
+              {m.back}
             </button>
           ) : (
-            <span>The picture sharpens as you answer.</span>
+            <span>{m.discover.sharpen}</span>
           )}
           <span className="shrink-0 tabular-nums">
-            {index + 1} of {questions.length}
+            {fill(project.interviewDone ? m.discover.progressExact : m.discover.progress, { n: index + 1, total })}
           </span>
         </div>
 
         <div key={question.id} className="w-full max-w-xl animate-rise pb-4 pt-3 lg:my-auto">
-          <h1
-            ref={heading}
-            tabIndex={-1}
-            className="display text-[clamp(1.875rem,7.5vw,3.25rem)]"
-          >
+          {index === 0 && !reviewing && <Understood project={project} />}
+          <h1 ref={heading} tabIndex={-1} className="display text-[clamp(1.875rem,7.5vw,3.25rem)]">
             {question.prompt}
           </h1>
           {question.hint && <p className="mt-2 text-screen-soft">{question.hint}</p>}
-          <Answer question={question} value={project.answers[question.id]} onAnswer={answer} />
+          <AnswerForm question={question} value={project.answers[question.id]} disabled={busy} onAnswer={answer} />
+          <p role="status" className="mt-4 text-screen-soft empty:hidden">
+            {busy ? m.discover.thinking : ""}
+          </p>
+          <div role="alert">
+            {problem === "failed" && (
+              <p className="mt-4 text-sun-bright">
+                {m.failed}{" "}
+                <button type="button" onClick={() => void advance(project)} className="min-h-11 font-semibold underline underline-offset-4">
+                  {m.tryAgain}
+                </button>
+              </p>
+            )}
+            {(problem === "support" || problem === "declined") && <HelpPanel status={problem} />}
+          </div>
         </div>
       </div>
     </main>
   );
 }
 
-function Answer({
-  question,
-  value,
-  onAnswer,
-}: {
-  question: Question;
-  value: AnswerValue | undefined;
-  onAnswer: (value: AnswerValue) => void;
-}) {
-  switch (question.kind) {
-    case "single":
-      return <Single question={question} value={value} onAnswer={onAnswer} />;
-    case "multi":
-      return <Multi question={question} value={value} onAnswer={onAnswer} />;
-    case "text":
-      return <Text question={question} value={value} onAnswer={onAnswer} />;
+/** Says back what we understood, so a mistake shows up before the questions do. */
+function Understood({ project }: { project: DreamProject }) {
+  const { locale, m } = useLocale();
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function correct(domain: DomainId) {
+    setFailed(false);
+    try {
+      const input = { goal: project.goal, locale, domain };
+      const understood = await api.understand(input);
+      if (understood.status !== "ok") throw new Error(understood.status);
+      updateProject(project.id, freshDream(input, understood));
+      window.history.replaceState(null, "", "/discover");
+    } catch {
+      setFailed(true);
+    }
   }
-}
 
-const row =
-  "flex min-h-14 w-full items-center justify-between gap-4 border-b border-night-line py-3 text-left text-[1.125rem] leading-snug transition-colors hover:border-sun hover:text-sun-bright disabled:opacity-40 disabled:hover:border-night-line disabled:hover:text-screen";
-
-function Tick({ on }: { on: boolean }) {
   return (
-    <svg
-      viewBox="0 0 20 20"
-      className={`size-5 shrink-0 text-sun ${on ? "" : "invisible"}`}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      aria-hidden="true"
-    >
-      <path d="m3 10.5 4.5 4.5L17 5" />
-    </svg>
-  );
-}
-
-function Single({
-  question,
-  value,
-  onAnswer,
-}: {
-  question: SingleQuestion;
-  value: AnswerValue | undefined;
-  onAnswer: (value: string) => void;
-}) {
-  // Buttons rather than radios: one tap answers and moves on.
-  return (
-    <ul className="mt-5 border-t border-night-line">
-      {question.options.map((option) => (
-        <li key={option.value}>
-          <button
-            type="button"
-            aria-pressed={value === option.value}
-            onClick={() => onAnswer(option.value)}
-            className={`${row} ${value === option.value ? "font-semibold" : ""}`}
-          >
-            {option.label}
-            <Tick on={value === option.value} />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Multi({
-  question,
-  value,
-  onAnswer,
-}: {
-  question: MultiQuestion;
-  value: AnswerValue | undefined;
-  onAnswer: (value: string[]) => void;
-}) {
-  const [picked, setPicked] = useState<string[]>(Array.isArray(value) ? value : []);
-  return (
-    <>
-      <ul className="mt-5 border-t border-night-line">
-        {question.options.map((option) => {
-          const on = picked.includes(option.value);
-          return (
-            <li key={option.value}>
+    <div className="mb-6 border-l-2 border-sun pl-4">
+      <p>
+        {project.context!.summary}{" "}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="min-h-11 text-screen-soft underline underline-offset-4 hover:text-screen"
+        >
+          {m.discover.wrong}
+        </button>
+      </p>
+      {open && (
+        <fieldset className="mt-2 animate-rise">
+          <legend className="text-[0.9375rem] text-screen-soft">{m.discover.wrongQuestion}</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {DOMAIN_IDS.filter((d) => d !== "other").map((d) => (
               <button
+                key={d}
                 type="button"
-                aria-pressed={on}
-                disabled={!on && picked.length >= question.max}
-                onClick={() =>
-                  setPicked(
-                    on ? picked.filter((v) => v !== option.value) : [...picked, option.value],
-                  )
-                }
-                className={`${row} ${on ? "font-semibold" : ""}`}
+                onClick={() => void correct(d)}
+                className="min-h-11 rounded-screen border border-night-line px-3.5 text-[0.9375rem] hover:border-sun"
               >
-                {option.label}
-                <Tick on={on} />
+                {DOMAIN_LABELS[d][locale]}
               </button>
-            </li>
-          );
-        })}
-      </ul>
-      <button
-        type="button"
-        onClick={() => onAnswer(picked)}
-        className={button(picked.length ? "primary" : "quiet", "mt-6 w-full sm:w-auto")}
-      >
-        {picked.length ? "Continue" : "Skip this one"}
-      </button>
-    </>
+            ))}
+          </div>
+          <Link href="/start?edit=1" className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4">
+            {m.discover.reword}
+          </Link>
+          {failed && <p role="alert" className="text-sun-bright">{m.failed}</p>}
+        </fieldset>
+      )}
+    </div>
   );
 }
 
-function Text({
-  question,
-  value,
-  onAnswer,
-}: {
-  question: TextQuestion;
-  value: AnswerValue | undefined;
-  onAnswer: (value: string) => void;
-}) {
-  const [text, setText] = useState(typeof value === "string" ? value : "");
-  const filled = text.trim() !== "";
+/** All answers at a glance, for when life has changed. */
+function Review({ project }: { project: DreamProject }) {
+  const { m } = useLocale();
+  const { questions, answers, interviewDone } = project;
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onAnswer(text.trim());
-      }}
-    >
-      <textarea
-        aria-label={question.prompt}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        placeholder={question.placeholder}
-        maxLength={question.maxLength}
-        rows={3}
-        className="display mt-6 w-full resize-none border-b-2 border-night-line bg-transparent pb-2 text-[1.5rem] leading-[1.25] caret-sun placeholder:text-screen-soft/70 focus:border-sun focus:outline-none"
-      />
-      <button
-        type="submit"
-        className={button(filled ? "primary" : "quiet", "mt-6 w-full sm:w-auto")}
-      >
-        {filled ? "Continue" : "Skip this one"}
-      </button>
-    </form>
+    <main className="shell flex min-h-svh flex-col pb-16">
+      <TopBar />
+      <div className="w-full max-w-2xl pt-10 sm:pt-16">
+        <h1 className="display text-[clamp(2.5rem,9vw,4.5rem)]">{m.discover.reviewTitle}</h1>
+        <p className="mt-4 text-screen-soft">{m.discover.reviewText}</p>
+        <dl className="mt-8 border-t border-night-line">
+          {questions.map((q) => (
+            <div key={q.id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 border-b border-night-line py-3">
+              <dt className="text-[0.9375rem] text-screen-soft">{q.label}</dt>
+              <dd className="col-start-1 text-lg">
+                {(answers[q.id] && saidText(q, answers[q.id])) || (
+                  <span className="text-screen-soft">{m.discover.skipped}</span>
+                )}
+              </dd>
+              <dd className="col-start-2 row-span-2 row-start-1">
+                <Link
+                  href={`/discover?q=${q.id}&review=1`}
+                  aria-label={fill(m.discover.changeNamed, { label: q.label })}
+                  className="inline-flex min-h-11 items-center font-semibold text-sun hover:text-sun-bright"
+                >
+                  {m.discover.change}
+                </Link>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <Link
+            href={interviewDone && !firstOpen(project) ? "/creating" : `/discover?review=1&q=${(firstOpen(project) ?? questions[questions.length - 1]).id}`}
+            className={button()}
+          >
+            {interviewDone ? m.discover.update : m.discover.finish}
+          </Link>
+          <Link href="/my-plan" className={button("quiet")}>
+            {m.discover.keepPlan}
+          </Link>
+        </div>
+      </div>
+    </main>
   );
 }

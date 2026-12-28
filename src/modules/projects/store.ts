@@ -1,15 +1,18 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { DreamBrief } from "@/modules/roadmap/types";
+import type { GoalInput } from "@/modules/goal-intelligence/understand";
+import type { Understood } from "@/modules/ai/engine";
+import { withGroup } from "@/modules/questionnaire/interview";
 import { clearPhoto } from "./photo";
 import type { DreamProject } from "./types";
 
 /**
- * Phase 1 persistence: this browser only. Screens use the functions below and
- * never touch localStorage, so Phase 2 can swap in Supabase behind them.
+ * Persistence: this browser only. Screens use the functions below and never
+ * touch localStorage, so an account-based store can replace it later.
  */
-const KEY = "dream.projects.v1";
+const KEY = "dream.projects.v2";
+const OLD_KEY = "dream.projects.v1";
 
 interface State {
   projects: DreamProject[];
@@ -26,11 +29,34 @@ const listeners = new Set<() => void>();
 function load(): State {
   try {
     const raw = window.localStorage.getItem(KEY);
-    const parsed = raw ? (JSON.parse(raw) as State) : EMPTY;
+    if (!raw) return migrate();
+    const parsed = JSON.parse(raw) as State;
     return Array.isArray(parsed.projects) ? parsed : EMPTY;
   } catch {
     return EMPTY;
   }
+}
+
+/**
+ * Dreams from the first prototype keep their sentence. Their questions and
+ * plans came from the templates we replaced, so those are asked again.
+ */
+function migrate(): State {
+  const raw = window.localStorage.getItem(OLD_KEY);
+  if (!raw) return EMPTY;
+  const old = JSON.parse(raw) as { projects?: Partial<DreamProject>[] };
+  const projects = (old.projects ?? [])
+    .filter((p) => p.id && p.goal && !p.isExample)
+    .map((p): DreamProject => ({
+      id: p.id!, goal: p.goal!, title: p.title ?? p.goal!, locale: "en", isExample: false,
+      createdAt: p.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
+      questions: [], answers: {}, interviewDone: false, done: [], past: [],
+    }));
+  const next = { projects, currentId: null };
+  window.localStorage.setItem(KEY, JSON.stringify(next));
+  // Otherwise "delete" would leave a copy behind.
+  window.localStorage.removeItem(OLD_KEY);
+  return next;
 }
 
 function getState(): State {
@@ -77,21 +103,29 @@ export function useProjects(): DreamProject[] {
   return useSyncExternalStore(subscribe, getState, () => PENDING).projects;
 }
 
-export function createProject(brief: DreamBrief, extra: Partial<DreamProject> = {}) {
+type NewDream = Omit<DreamProject, "id" | "createdAt" | "updatedAt" | "isExample" | "done" | "past">;
+
+/** What we know right after understanding a goal, with the first questions. */
+export function freshDream({ goal, locale, domain }: GoalInput, understood: Understood): NewDream {
+  const { context, preview } = understood;
+  return {
+    goal, locale, domain, context, preview, title: context.title, story: undefined, plan: undefined,
+    ...withGroup({ questions: [], answers: {}, interviewDone: false }, understood),
+  };
+}
+
+export function createProject(dream: NewDream, isExample = false) {
   const now = new Date().toISOString();
   const project: DreamProject = {
-    ...brief,
+    ...dream, isExample, done: [], past: [],
     id: crypto.randomUUID?.() ?? `dream-${Date.now()}`,
     createdAt: now,
     updatedAt: now,
-    isExample: false,
-    doneSteps: [],
-    ...extra,
   };
   const { projects } = getState();
   setState({
     // Only one example at a time, or the list fills up with copies.
-    projects: [project, ...projects.filter((p) => !(project.isExample && p.isExample))],
+    projects: [project, ...projects.filter((p) => !(isExample && p.isExample))],
     currentId: project.id,
   });
   return project;
@@ -122,5 +156,6 @@ export function removeProject(id: string) {
 
 /** Where to send someone who comes back to a dream. */
 export function resumePath(project: DreamProject): string {
-  return project.blueprint && project.storyboard ? "/blueprint" : "/discover";
+  if (!project.context) return "/start?edit=1";
+  return project.plan && project.story ? "/my-plan" : "/discover";
 }

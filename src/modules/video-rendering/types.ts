@@ -3,7 +3,6 @@
  * preview plays it today. The Dream Video Engine will render the same file to
  * MP4 later, so preview and export can't drift apart. See docs/VIDEO_ENGINE.md.
  */
-export type Aspect = "9:16" | "16:9";
 
 export interface Frame {
   /** 1 fills the frame. Must stay above 1 when x or y is not zero. */

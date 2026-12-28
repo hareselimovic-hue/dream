@@ -1,74 +1,62 @@
 # Product
 
-Dream (working title) turns a personal ambition into a picture you can look at and a plan you can follow.
+Dream (working title) turns something a person wants into a picture they can look at and a plan they can follow.
 
-**See it. Plan it. Build it.**
+**See your dream. Discover your path.** / **Zamisli svoj san. Pronađi put do njega.**
 
 ## What it is, and what it isn't
 
-Dream shows one possible outcome of a goal and the practical steps toward it. The picture brings people in. The plan is why they stay.
+Dream shows one possible version of a future and the practical steps toward it. About two thirds of the experience is the picture, and one third is the plan. The picture brings people in. The plan is why they return.
 
-It is not manifestation, fortune-telling, astrology or life coaching. It never presents an imagined outcome as a prediction, and it never guarantees a result.
+It is not manifestation, fortune-telling, life coaching, a chatbot or a task manager, and it doesn't give medical, legal or financial advice. It never presents an imagined outcome as a prediction.
 
 ## Who it's for
 
-Anyone with a goal they keep postponing. Global, English first, on a phone first. A web app now; native apps may follow.
-
-Goal categories: Career and Business, Financial and Lifestyle, Travel and Adventure, Skills and Education, Personal Projects, Other Dreams.
+Anyone with a goal they keep postponing, on a phone first. Bosnian and English are equal: every screen, question, story, plan and safety message exists in both. The first visit follows the browser's language.
 
 ## The journey
 
 | Step | Screen | What happens |
 | --- | --- | --- |
-| Arrive | `/` | The idea in one screen, a finished example, saved dreams |
-| Dream | `/start` | One sentence in the user's own words, plus a category guess they can correct |
-| Discover | `/discover` | 9 to 11 short questions that depend on earlier answers |
-| Photo | `/photo` | Optional. Skipping is as easy as adding one |
+| Arrive | `/` | The idea, a finished example, saved dreams |
+| Describe | `/start` | One sentence in the person's own words. No categories |
+| Understand | `/discover` | We say back what we understood, then ask 4 to 6 questions that depend on the goal and on earlier answers |
+| Photo | `/photo` | Optional. For now it appears only in the opening of the film |
 | Create | `/creating` | The picture finishes coming into focus |
-| Visualize | `/vision` | Four full-screen moments, then the moment the user described |
-| Blueprint | `/blueprint` | First three steps, timing check, milestones, resources, obstacles, alternatives |
-| Dream Cinema | `/cinema` | A film of about 35 to 40 seconds that ends on the first step |
+| My Dream | `/my-dream` | The film, a short narrative and the moments of the story |
+| My Plan | `/my-plan` | The next step, milestones, starting point, assumptions, progress |
+| Continue | `/discover?review=1` | Change what's no longer true. The plan adjusts and finished steps stay finished |
 
 ## Design principles
 
-1. **The picture comes into focus.** It starts as a blurred slit of light and opens as the user answers. This is the product's one signature effect, so nothing else competes with it.
-2. **Two rooms.** Seeing happens in the dark, like a cinema. Planning happens with the lights up. The change of room marks the change from imagining to doing.
-3. **One thing per screen.** No dashboard, no chat window, and few boxes.
-4. **The user's words come first.** Their sentence becomes the title, and their imagined moment appears in the film.
-5. **The film ends on something real.** Its last line is the user's first step.
+1. **The picture comes into focus.** It starts as a blurred slit of light and opens as the person answers. This is the one signature effect.
+2. **Two rooms.** Seeing happens in the dark, like a cinema. Planning happens with the lights up.
+3. **One thing per screen.** No dashboard, no chat window, few boxes.
+4. **Their words come first.** Their sentence becomes the title, and the moment they describe appears in the film.
+5. **The film ends on something real**: their next step.
 
-Type is Ysabeau for display and Hanken Grotesk for reading. Colours are night petrol, daylight grey-blue and one sun accent. All tokens are in `src/app/globals.css`.
+Type is Ysabeau for display and Hanken Grotesk for reading. All design tokens are in `src/app/globals.css`.
 
 ## Honesty rules
 
-These apply to interface copy now and to AI output later.
+They apply to built-in text and to AI output.
 
-- Say "could", never "will", about outcomes.
-- Say so when a timeline is too tight for the hours available.
-- Label sample or generated content as what it is.
-- Point to qualified people for money, health and legal matters.
-- Meet signs of crisis with support, never with a film.
+- "One possible version of your future", never a prediction, a guarantee or odds.
+- If the time is too short for the goal, say so, suggest a nearer milestone and keep the goal as it is.
+- Mark what we know, what we estimate and what we assume.
+- Don't invent prices, incomes or finish dates.
+- Label sample photos and built-in text as what they are. When no photo fits, show light instead of an unrelated picture.
+- Point to qualified people for health, money and legal matters.
+- Meet signs of crisis with people who can help, never with a film.
 
-## What Phase 1 personalises
+## What is personal without AI
 
-There is no AI yet. Images are stock photographs and the plan comes from hand-written templates. These parts do respond to the user:
-
-- which questions are asked
-- the title and quotes
-- the set of images and the template (seven tracks)
-- milestone dates
-- the timing check
-- "Where you are today"
-- the obstacles section
-- the first steps, for people who have already started or who stopped before
-
-A goal that sits far from its category's template will get a generic plan. A user who wants to be a nurse and one who wants to be a pilot get the same milestones. Judge the format in this phase, not the advice.
+The rules know 21 kinds of goals. For each, the questions, plan and story are functions of the person's facts and answers, so two people with the same goal get different ones. A goal outside those 21 gets an honest general structure that says it doesn't know the field. That is the main thing a text model will improve.
 
 ## Open questions for the founder
 
-1. **Name.** "Dream" is hard to trademark and hard to search for. It is set in one file, `src/config/brand.ts`.
-2. **What is free?** Suggested starting point: one Vision and Blueprint free, film export paid.
-3. **Minimum age.** Photos and personal goals make this a privacy matter as well as a product one.
-4. **Coming back.** Ticking off steps is the only reason to return today. Would email reminders or a monthly check-in suit the brand?
+1. **Name.** "Dream" is hard to trademark and to search for. It is set in `src/config/brand.ts`.
+2. **What is free?** The cost of one dream with AI (see `AI_ENGINE.md`) should inform this.
+3. **Minimum age.** We flag people who say they are minors and adjust the plan, but don't ask anyone's age.
+4. **Coming back.** Progress is the reason to return today. Would a monthly email suit the brand?
 5. **Sharing.** A film is easy to share and goals are private. What should a shared film reveal?
-6. **Difficult goals.** What should Dream do with goals about weight, medical outcomes, another specific person, or something illegal?

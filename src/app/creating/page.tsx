@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import { titled } from "@/i18n/server";
 import { CreatingScreen } from "@/screens/creating-screen";
 
-export const metadata: Metadata = { title: "Creating" };
+export const generateMetadata = titled("creating");
 
-export default function CreatingPage() {
+export default function Page() {
   return <CreatingScreen />;
 }

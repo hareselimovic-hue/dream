@@ -1,11 +1,15 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Atmosphere } from "@/components/atmosphere";
+import { fill } from "@/i18n/fill";
+import { useLocale } from "@/i18n/client";
 import { sampleShot } from "./sample";
-import type { Aspect, FilmTimeline } from "./types";
+import type { FilmTimeline } from "./types";
 
-function useMedia(query: string): boolean {
+function useCalm(): boolean {
+  const query = "(prefers-reduced-motion: reduce)";
   return useSyncExternalStore(
     (notify) => {
       const media = window.matchMedia(query);
@@ -22,25 +26,33 @@ const clock = (ms: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
 
-/** Plays a FilmTimeline. Everything on screen is a function of `time`. */
+/**
+ * Plays a FilmTimeline across the whole screen: tall on a phone, wide on a
+ * laptop. Everything in the picture is a function of `time`.
+ */
 export function FilmPlayer({
   film,
   photo,
-  title,
+  poster,
+  ending,
+  onRunning,
 }: {
   film: FilmTimeline;
   photo: string | null;
-  title: string;
+  /** Shown over the first picture until someone presses play. */
+  poster: ReactNode;
+  /** Shown on the last frame. */
+  ending: ReactNode;
+  onRunning: (running: boolean) => void;
 }) {
+  const { m } = useLocale();
   const frame = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [chosenAspect, setAspect] = useState<Aspect | null>(null);
-  const wide = useMedia("(min-width: 700px)");
-  const calm = useMedia("(prefers-reduced-motion: reduce)");
-  const aspect = chosenAspect ?? (wide ? "16:9" : "9:16");
+  const calm = useCalm();
   const ended = time >= film.durationMs;
-  const started = time > 0;
+  const started = playing || time > 0;
+  const running = playing && !ended;
 
   useEffect(() => {
     if (!playing) return;
@@ -55,177 +67,138 @@ export function FilmPlayer({
     return () => cancelAnimationFrame(handle);
   }, [playing, film.durationMs]);
 
-  const running = playing && !ended;
+  useEffect(() => onRunning(running), [running, onRunning]);
 
   function toggle() {
     if (ended) setTime(0);
     setPlaying(!running);
   }
 
-  function seek(to: number) {
-    setTime(to);
-  }
-
   const caption = film.captions.find((c) => time >= c.start && time < c.end);
-  const label = running ? "Pause" : ended ? "Play again" : "Play";
+  const label = running ? m.dream.pause : ended ? m.dream.again : started ? m.dream.play : m.dream.watch;
 
   return (
-    <div>
-      <div
-        ref={frame}
-        data-testid="film"
-        data-playing={running}
-        className={`@container-size relative mx-auto max-w-full overflow-hidden rounded-screen bg-black [&:fullscreen]:h-screen [&:fullscreen]:w-screen ${
-          aspect === "16:9" ? "aspect-video w-[min(100%,124svh)]" : "aspect-9/16 h-[min(70svh,44rem)]"
-        }`}
-      >
-        {film.shots.map((shot, i) => {
-          const { opacity, frame: move } = sampleShot(shot, film.shots[i + 1], time);
-          const opening = !started && i === 0;
-          const m = calm ? shot.motion.from : move;
-          return (
+    <div
+      ref={frame}
+      data-testid="film"
+      data-playing={running}
+      className="group @container-size relative isolate h-svh min-h-[30rem] w-full overflow-hidden bg-black"
+    >
+      {film.shots.map((shot, i) => {
+        const { opacity, frame: move } = sampleShot(shot, film.shots[i + 1], time);
+        const opening = !started && i === 0;
+        const at = calm ? shot.motion.from : move;
+        return (
+          <div
+            key={shot.id}
+            aria-hidden="true"
+            className="absolute inset-0 bg-night"
+            style={{
+              opacity: opening ? 1 : opacity,
+              visibility: opacity > 0 || opening ? "visible" : "hidden",
+            }}
+          >
             <div
-              key={shot.id}
-              aria-hidden="true"
-              className="absolute inset-0 bg-night"
-              style={{
-                opacity: opening ? 1 : opacity,
-                visibility: opacity > 0 || opening ? "visible" : "hidden",
-              }}
+              className="absolute inset-0 will-change-transform"
+              style={{ transform: `translate(${at.x}%, ${at.y}%) scale(${at.scale})` }}
             >
-              <div
-                className="absolute inset-0 will-change-transform"
-                style={{ transform: `translate(${m.x}%, ${m.y}%) scale(${m.scale})` }}
-              >
-                {shot.image && !(shot.kind === "title" && photo) && (
-                  <Image
-                    src={shot.image.src}
-                    alt=""
-                    fill
-                    loading="eager"
-                    sizes={aspect === "16:9" ? "max(100vw, 150vh)" : "110vh"}
-                    className={`object-cover ${shot.kind === "title" ? "opacity-45" : ""}`}
-                    style={{ objectPosition: `${shot.image.focusX}% 50%` }}
-                  />
-                )}
-                {shot.kind === "title" && photo && (
-                  // The person's own photo. A local data URL, never sent anywhere.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={photo} alt="" data-testid="film-photo" className="h-full w-full object-cover opacity-55" />
-                )}
-              </div>
-              {shot.kind === "scene" ? (
-                <div className="absolute inset-0 bg-linear-to-t from-black/75 to-transparent to-45%" />
+              {shot.kind === "title" && photo && started ? (
+                // The person's own photo. A local data URL, never sent anywhere.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={photo} alt="" data-testid="film-photo" className="h-full w-full object-cover opacity-55" />
+              ) : shot.image ? (
+                <Image
+                  src={shot.image.src}
+                  alt=""
+                  fill
+                  loading="eager"
+                  sizes="max(110vw, 165vh)"
+                  className={`object-cover transition-opacity duration-1000 ${shot.kind === "title" && started ? "opacity-40" : ""}`}
+                  style={{ objectPosition: `${shot.image.focusX}% 50%` }}
+                />
               ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-[3cqmin] px-[9cqw] text-center">
-                  <p className="display text-[max(1.75rem,9cqmin)]">{shot.heading}</p>
-                  {shot.text && <p className="max-w-[34ch] text-[max(1rem,3.8cqmin)] text-sun">{shot.text}</p>}
-                </div>
+                shot.kind !== "end" && <Atmosphere />
               )}
             </div>
-          );
-        })}
+            {shot.kind === "scene" ? (
+              <div className="absolute inset-0 bg-linear-to-t from-black/85 via-black/40 via-25% to-transparent to-55%" />
+            ) : (
+              started && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 px-[9cqw] pb-[8cqh] text-center">
+                  <p className="display text-[max(2.25rem,8.5cqmin)]">{shot.heading}</p>
+                  {shot.text && <p className="max-w-[34ch] text-[max(1.125rem,3.2cqmin)] text-sun">{shot.text}</p>}
+                </div>
+              )
+            )}
+          </div>
+        );
+      })}
 
-        {caption && (
-          <p className="absolute inset-x-0 bottom-[7cqh] mx-auto max-w-[36ch] text-balance px-6 text-center text-[max(1.125rem,4cqmin)] leading-snug [text-shadow:0_1px_12px_rgb(0_0_0/0.8)]">
-            {caption.text}
-          </p>
-        )}
-
-        {/* Tapping the picture works too; the button below is the accessible one. */}
-        <div className="absolute inset-0 cursor-pointer" onClick={toggle}>
-          {!running && !ended && (
-            <span className="absolute inset-x-0 bottom-[9%] mx-auto flex size-18 items-center justify-center rounded-full bg-sun text-night">
-              <svg viewBox="0 0 24 24" className="ml-1 size-8" fill="currentColor" aria-hidden="true">
-                <path d="M6 3.5v17l14-8.5z" />
-              </svg>
-            </span>
-          )}
-        </div>
-      </div>
-
+      {caption && (
+        <p
+          key={caption.start}
+          className="absolute inset-x-0 bottom-[15cqh] mx-auto max-w-[30ch] animate-rise text-balance px-6 text-center text-[max(1.375rem,4.2cqmin)] leading-snug [text-shadow:0_1px_14px_rgb(0_0_0/0.85)]"
+        >
+          {caption.text}
+        </p>
+      )}
       <p className="sr-only" aria-live="polite">
         {running ? caption?.text : ""}
       </p>
 
-      <div className="mx-auto mt-5 max-w-2xl">
-        <div className="flex items-center gap-4">
+      {/* Tapping the picture works too; the button below is the accessible one. */}
+      <div className="absolute inset-0 cursor-pointer" onClick={toggle} />
+
+      {!started && (
+        <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-night via-night/70 via-45% to-transparent to-85%" />
+      )}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0">
+        {!started && (
+          <div className="shell pb-6">{poster}</div>
+        )}
+        {ended && <div className="shell pointer-events-auto flex justify-center pb-[7cqh]">{ending}</div>}
+        <div className="shell pointer-events-auto flex items-center gap-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-opacity duration-500 group-data-[playing=true]:opacity-0 group-hover:opacity-100! has-focus-visible:opacity-100!">
           <button
             type="button"
             onClick={toggle}
-            className="min-h-11 w-24 shrink-0 text-left font-semibold text-sun"
+            className={
+              started
+                ? "min-h-11 shrink-0 text-left font-semibold text-sun"
+                : "inline-flex min-h-14 w-full items-center justify-center gap-3 rounded-screen bg-sun px-7 text-[1.0625rem] font-semibold text-night hover:bg-sun-bright sm:w-auto"
+            }
           >
+            {!started && (
+              <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+                <path d="M6 3.5v17l14-8.5z" />
+              </svg>
+            )}
             {label}
           </button>
-          <input
-            type="range"
-            min={0}
-            max={film.durationMs}
-            step={100}
-            value={time}
-            onChange={(event) => seek(Number(event.target.value))}
-            aria-label={`Position in the film ${title}`}
-            aria-valuetext={`${clock(time)} of ${clock(film.durationMs)}`}
-            className="h-11 min-w-0 flex-1 cursor-pointer accent-sun"
-          />
-          <span className="shrink-0 text-[0.9375rem] tabular-nums text-screen-soft">
-            {clock(time)} / {clock(film.durationMs)}
-          </span>
+          <div className={started ? "contents" : "sr-only"}>
+            <input
+              type="range"
+              min={0}
+              max={film.durationMs}
+              step={100}
+              value={time}
+              onChange={(event) => setTime(Number(event.target.value))}
+              aria-label={m.dream.position}
+              aria-valuetext={fill(m.dream.positionValue, { now: clock(time), total: clock(film.durationMs) })}
+              className="h-11 min-w-0 flex-1 cursor-pointer accent-sun"
+            />
+            <span className="shrink-0 text-[0.9375rem] tabular-nums text-screen-soft">
+              {clock(time)} / {clock(film.durationMs)}
+            </span>
+            <FullscreenButton target={frame} label={m.dream.fullscreen} />
+          </div>
         </div>
-
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6">
-          <fieldset className="flex items-center gap-4">
-            <legend className="sr-only">Film shape</legend>
-            {(["9:16", "16:9"] as const).map((option) => (
-              <label key={option} className="flex min-h-11 cursor-pointer items-center gap-2 text-[0.9375rem]">
-                <input
-                  type="radio"
-                  name="aspect"
-                  checked={aspect === option}
-                  onChange={() => setAspect(option)}
-                  className="size-4 accent-sun"
-                />
-                {option === "9:16" ? "Tall" : "Wide"}
-              </label>
-            ))}
-          </fieldset>
-          <FullscreenButton target={frame} />
-        </div>
-
-        <h2 className="display mt-10 text-[1.75rem]">Scenes</h2>
-        <ol className="mt-3 border-t border-night-line">
-          {film.shots
-            .filter((shot) => shot.kind === "scene")
-            .map((shot) => {
-              const current = time >= shot.start && time < shot.start + shot.duration;
-              return (
-                <li key={shot.id} className="border-b border-night-line">
-                  <button
-                    type="button"
-                    // Land just after the dissolve, on a clean frame.
-                    onClick={() => seek(shot.start + shot.dissolveIn)}
-                    aria-current={current ? "true" : undefined}
-                    className="flex w-full gap-5 py-3.5 text-left hover:text-sun-bright"
-                  >
-                    <span className="w-10 shrink-0 tabular-nums text-screen-soft">{clock(shot.start)}</span>
-                    <span>
-                      <span className={`block font-semibold ${current ? "text-sun" : ""}`}>{shot.heading}</span>
-                      <span className="block text-screen-soft">
-                        {film.captions.find((c) => c.start >= shot.start)?.text}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-        </ol>
       </div>
     </div>
   );
 }
 
-function FullscreenButton({ target }: { target: React.RefObject<HTMLDivElement | null> }) {
-  // iPhones only allow fullscreen on <video>, so the button hides there.
+function FullscreenButton({ target, label }: { target: React.RefObject<HTMLDivElement | null>; label: string }) {
+  // Phones already show the film edge to edge, and iPhones can't do more.
   const supported = useSyncExternalStore(
     () => () => {},
     () => document.fullscreenEnabled === true,
@@ -236,9 +209,9 @@ function FullscreenButton({ target }: { target: React.RefObject<HTMLDivElement |
     <button
       type="button"
       onClick={() => void target.current?.requestFullscreen()}
-      className="min-h-11 text-[0.9375rem] underline underline-offset-4"
+      className="hidden min-h-11 shrink-0 text-[0.9375rem] underline underline-offset-4 lg:block"
     >
-      Full screen
+      {label}
     </button>
   );
 }

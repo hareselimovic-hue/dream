@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { button } from "@/components/button";
 import { WithProject } from "@/components/with-project";
-import { Wordmark } from "@/components/wordmark";
+import { TopBar } from "@/components/top-bar";
+import { useLocale } from "@/i18n/client";
 import {
   ACCEPTED_TYPES,
   clearPhoto,
@@ -22,11 +23,12 @@ export function PhotoScreen() {
 
 function Photo({ project }: { project: DreamProject }) {
   const router = useRouter();
+  const m = useLocale().m.photo;
   const input = useRef<HTMLInputElement>(null);
   const saved = usePhoto(project.id);
   const [draft, setDraft] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<"wrongType" | "tooBig" | "broken" | null>(null);
   const photo = draft ?? saved;
   const consented = agreed || (saved !== null && draft === null);
 
@@ -37,9 +39,7 @@ function Photo({ project }: { project: DreamProject }) {
       setDraft(await preparePhoto(file));
       setAgreed(false);
     } catch (error) {
-      setProblem(
-        error instanceof PhotoError ? error.message : "We couldn’t open that photo. Try another one.",
-      );
+      setProblem(error instanceof PhotoError ? error.code : "broken");
     }
   }
 
@@ -61,21 +61,19 @@ function Photo({ project }: { project: DreamProject }) {
 
   return (
     <main className="shell flex min-h-svh flex-col">
-      <div className="flex items-center justify-between py-2">
-        <Wordmark />
-        <Link href="/discover" className="flex min-h-11 items-center text-screen-soft hover:text-screen">
-          Back to questions
+      <TopBar>
+        <Link href="/discover" className="flex min-h-11 items-center px-2 text-[0.9375rem] text-screen-soft hover:text-screen">
+          {m.backToQuestions}
         </Link>
-      </div>
+      </TopBar>
 
       <div className="my-auto grid w-full gap-8 py-8 lg:grid-cols-2 lg:items-center lg:gap-16">
         <div>
           <h1 className="display text-[clamp(2.5rem,9vw,4.5rem)]">
-            Would you like to be in the picture?
+            {m.title}
           </h1>
           <p className="mt-4 max-w-md text-screen-soft">
-            This is optional, and your Vision and Blueprint work just as well without it. In this
-            prototype your photo appears only in the opening of your film.
+            {m.text}
           </p>
         </div>
 
@@ -87,7 +85,7 @@ function Photo({ project }: { project: DreamProject }) {
             accept={ACCEPTED_TYPES.join(",")}
             className="sr-only"
             tabIndex={-1}
-            aria-label="Choose a photo"
+            aria-label={m.inputLabel}
             onChange={(event) => {
               void choose(event.target.files?.[0]);
               event.target.value = "";
@@ -99,15 +97,15 @@ function Photo({ project }: { project: DreamProject }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photo}
-                alt="The photo you chose"
+                alt={m.alt}
                 className="max-h-[42svh] w-full rounded-screen object-cover"
               />
               <div className="mt-2 flex gap-6 text-[0.9375rem]">
                 <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => input.current?.click()}>
-                  Choose another
+                  {m.another}
                 </button>
                 <button type="button" className="min-h-11 underline underline-offset-4" onClick={remove}>
-                  Remove photo
+                  {m.remove}
                 </button>
               </div>
               <label className="mt-3 flex cursor-pointer gap-3">
@@ -124,7 +122,7 @@ function Photo({ project }: { project: DreamProject }) {
                   }}
                   className="mt-1 size-5 shrink-0 accent-sun"
                 />
-                <span>This is a photo of me, and Dream may use it in my film.</span>
+                <span>{m.consent}</span>
               </label>
             </>
           ) : (
@@ -133,21 +131,20 @@ function Photo({ project }: { project: DreamProject }) {
               onClick={() => input.current?.click()}
               className="flex aspect-4/3 w-full flex-col items-center justify-center gap-2 rounded-screen border-2 border-dashed border-night-line px-6 text-center hover:border-sun"
             >
-              <span className="text-lg font-semibold">Choose a photo of yourself</span>
-              <span className="text-[0.9375rem] text-screen-soft">JPG, PNG or WebP, up to 15 MB</span>
+              <span className="text-lg font-semibold">{m.choose}</span>
+              <span className="text-[0.9375rem] text-screen-soft">{m.formats}</span>
             </button>
           )}
           <p role="alert" className="mt-3 text-sun-bright empty:hidden">
-            {problem}
+            {problem && m[problem]}
           </p>
           <p className="mt-4 text-[0.9375rem] text-screen-soft">
-            Your photo stays on this device and is gone when you close the tab. Before we ever send
-            one to an image service, we’ll ask you separately.
+            {m.privacy}
           </p>
           <div className="mt-6 flex flex-col gap-3">
             {photo && (
               <button type="button" disabled={!consented} onClick={withPhoto} className={button()}>
-                Continue with my photo
+                {m.with}
               </button>
             )}
             <button
@@ -155,7 +152,7 @@ function Photo({ project }: { project: DreamProject }) {
               onClick={withoutPhoto}
               className={button(photo ? "quiet" : "primary")}
             >
-              Continue without a photo
+              {m.without}
             </button>
           </div>
         </div>

@@ -1,6 +1,6 @@
 # Dream Video Engine
 
-**Phase 1 has a browser preview only.** It makes no video file. This document describes what exists and the plan for the engine.
+**The film plays in the browser.** There is no video file, sound or generated video. This document describes what exists and the plan for an engine.
 
 ## The film timeline
 
@@ -10,9 +10,11 @@ A film is a JSON file, `FilmTimeline` in `src/modules/video-rendering/types.ts`:
 - **Captions** with a start and an end
 - **A version number**, so old films stay playable
 
-`buildFilm()` creates it from a storyboard and a plan. `sampleShot()` answers "what does this shot look like at time t?" without any stored state. The preview uses it for every frame, and the engine should use the same maths. That way what people preview is what they export.
+`buildFilm()` creates it from a story. Words arrive already translated, so the timeline has no language of its own. `sampleShot()` answers "what does this shot look like at time t?" without any stored state. The preview uses it for every frame, and the engine should use the same maths. That way what people preview is what they export.
 
-Today's film: title (4.5 s), four scenes (6 s each), the user's own moment over the last scene (5 s) and an end card (6.5 s). That is 40 seconds, or 35 without the user's moment.
+Today's film: title (4.5 s), three or four scenes (6 s each), the person's own moment over the last scene (5 s) and an end card (6.5 s) with their next step. That is 29 to 40 seconds. Tests keep it between 25 and 40.
+
+The player fills the whole screen, tall on a phone and wide on a laptop. It works without sound, respects "reduce motion", and reads captions to screen readers.
 
 ## Planned engine
 

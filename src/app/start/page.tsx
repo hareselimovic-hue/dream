@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
-import { isCategoryId } from "@/modules/goal-discovery/categories";
+import { titled } from "@/i18n/server";
 import { GoalScreen } from "@/screens/goal-screen";
 
-export const metadata: Metadata = { title: "Your dream" };
+export const generateMetadata = titled("start");
 
-export default async function StartPage({ searchParams }: PageProps<"/start">) {
-  const { category } = await searchParams;
-  return <GoalScreen initialCategory={isCategoryId(category) ? category : null} />;
+export default async function Page({ searchParams }: PageProps<"/start">) {
+  const { example, edit } = await searchParams;
+  const index = typeof example === "string" ? Number(example) : NaN;
+  return <GoalScreen borrowed={Number.isInteger(index) ? index : null} edit={edit !== undefined} />;
 }

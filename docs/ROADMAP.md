@@ -1,55 +1,44 @@
 # Roadmap
 
-## Phase 1: Prototype (ready for review)
+## Phase 1: Prototype (approved)
 
-The full journey with sample content. No AI, payments or accounts.
+The full journey with sample content.
 
-**Gate:** the founder reviews and approves. Phase 2 doesn't start before that.
+## Phase 2: Personal experience (ready for review)
 
-Questions for the review:
+Goal understanding, adaptive questions, Bosnian and English, My Dream and My Plan, stories and plans built from each person's answers, progress. All of it runs on built-in rules. The text model adapter is written and tested against a stand-in, never against a real model.
 
-- Does the picture coming into focus make you want to answer the next question?
-- Is 9 to 11 questions right?
-- Does the change from dark to light feel like a change of purpose?
-- Would you act on "Start this week"?
-- Would you show the film to someone?
+**Gate:** the founder reviews the experience and decides on a budget for Phase 3.
 
-A useful test: hand a phone to five people who don't know the project, ask for a real goal, and say nothing. Note where they stop.
+A useful test: hand a phone to five people who don't know the project, ask for a real goal, and say nothing. Note where they stop, which question feels odd and whether they'd do the first step.
 
-## Phase 2: Real plans and pictures
+## Phase 3: Real text and pictures
 
-1. Text provider for the plan and scenes, measured against a test set of goals
-2. Moderation, rate limits and a spending cap per user, before any public link
-3. Image provider, first without personal photos
-4. Supabase: accounts after the first result, saved dreams, image storage
-5. Personal photos, with separate consent and automatic deletion
-6. AI-chosen questions
+1. Switch on the text model for a private test. Compare it with the rules on the goals in `tests/goals.ts` plus about 40 more, and have a native speaker judge the Bosnian
+2. Rate limits per visitor and a moderation service, before any public link
+3. One image provider without personal photos. Test whether four scenes look like one story
+4. A public test with a small group
 
-**Gate:** plans pass the quality bar in `AI_ENGINE.md`, and the cost of one dream is known.
+**Gate:** the model beats the rules, and the real cost of one dream is known.
 
-## Phase 3: Dream Cinema
+## Phase 4: Accounts and personal photos
 
-1. A rendering test: one timeline to one MP4, measured for quality, time and cost
-2. Video engine with a queue, captions and both formats
-3. Narration and licensed music
-4. Optional AI video clips
+1. Accounts after the first result, saved dreams, image storage
+2. Personal photos in pictures, with separate consent and automatic deletion
 
-## Phase 4: Launch
+## Phase 5: Launch
 
-1. Payments
-2. Privacy policy, terms, data export and deletion
-3. A reason to come back: reminders, check-ins, a plan that updates
-4. Sharing
-5. Analytics that respect consent
-
-Native apps come after the web version shows that people return.
+1. MP4 export (see `VIDEO_ENGINE.md`)
+2. Payments
+3. Privacy policy, terms, data export and deletion
+4. Sharing, and a reason to come back
 
 ## Decisions needed from the founder
 
 | Decision | Needed before |
 | --- | --- |
-| Approve or change the Phase 1 experience | Phase 2 |
-| Monthly budget for AI in testing | Phase 2 |
+| Approve or change the Phase 2 experience | Phase 3 |
+| Monthly test budget for text and images | Phase 3 |
 | Final name and domain | Accounts and launch |
 | Minimum age and first launch countries | Personal photos |
-| What is free and what is paid | Phase 4, but it shapes cost limits in Phase 2 |
+| What is free and what is paid | Launch, but it shapes cost limits in Phase 3 |

@@ -1,46 +1,54 @@
-import type { CategoryId } from "@/modules/goal-discovery/categories";
-import type { Answers } from "@/modules/questionnaire/types";
+import { z } from "zod";
 
-/** Everything a generator may know about a dream. Never contains the photo. */
-export interface DreamBrief {
-  goal: string;
-  title: string;
-  category: CategoryId;
-  answers: Answers;
-}
+const line = z.string().trim().min(1).max(420);
+const id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,49}$/);
 
-export interface Milestone {
-  id: string;
-  title: string;
-  detail: string;
-  /** An observable test for "is this finished?" */
-  doneWhen: string;
-  /** ISO date, first day of the target month. */
-  targetDate: string;
-}
+export const actionSchema = z.object({
+  /** Stable across languages and revisions, so ticks survive both. */
+  id,
+  title: z.string().trim().min(1).max(140),
+  /** What to do, concretely. */
+  how: line,
+  why: line,
+  doneWhen: line,
+});
+export type Action = z.infer<typeof actionSchema>;
 
-export interface FirstStep {
-  id: string;
-  title: string;
-  detail: string;
-  effort: string;
-}
+export const milestoneSchema = z.object({
+  id,
+  title: z.string().trim().min(1).max(120),
+  /** How this moves the goal closer, and why it comes at this point. */
+  detail: line,
+  doneWhen: line,
+  /** Something you can count or see. */
+  indicator: line,
+  actions: z.array(actionSchema).min(1).max(4),
+});
+export type Milestone = z.infer<typeof milestoneSchema>;
 
-export interface Blueprint {
-  /** Which generator wrote this. The interface labels anything from "mock". */
-  source: "mock" | "ai";
+export const assumptionSchema = z.object({
+  /** Told to us, worked out from what we were told, or taken for granted. */
+  kind: z.enum(["known", "estimate", "assumption"]),
+  text: line,
+});
+export type Assumption = z.infer<typeof assumptionSchema>;
+
+export const planBodySchema = z.object({
+  summary: line,
+  milestones: z.array(milestoneSchema).min(3).max(5),
+  assumptions: z.array(assumptionSchema).min(1).max(8),
+  /** Set when the goal and the time don't fit. The goal itself never changes. */
+  reality: z.object({ text: line, instead: line }).nullable(),
+  /** Health, money and similar limits of what this plan can say. */
+  care: z.array(line).max(4),
+});
+export type PlanBody = z.infer<typeof planBodySchema>;
+
+export interface Plan extends PlanBody {
+  source: "rules" | "ai";
   createdAt: string;
-  goal: { why: string; finishLine: string; targetDate: string; hasDeadline: boolean };
-  today: string[];
-  firstSteps: [FirstStep, FirstStep, FirstStep];
-  milestones: Milestone[];
-  resources: { name: string; detail: string }[];
-  assumptions: { pace: string; tight: string | null; notes: string[] };
-  obstacles: { risk: string; response: string }[];
-  alternatives: { title: string; detail: string }[];
-}
-
-export interface BlueprintProvider {
-  id: string;
-  generate(brief: DreamBrief): Promise<Blueprint>;
+  /** Exactly what the person told us, in their own answers. */
+  startingPoint: { label: string; value: string }[];
+  /** In months, only when the person named a time. */
+  months: number | null;
 }

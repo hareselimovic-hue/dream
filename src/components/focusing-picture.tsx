@@ -1,4 +1,4 @@
-import type { GeneratedImage } from "@/modules/image-generation/types";
+import type { SceneImage } from "@/modules/image-generation/types";
 import { Picture } from "./picture";
 
 /**
@@ -10,7 +10,7 @@ export function FocusingPicture({
   amount,
   sizes,
 }: {
-  image: GeneratedImage;
+  image: SceneImage;
   /** 0 is a blurred slit, 1 is fully open and sharp. */
   amount: number;
   sizes?: string;

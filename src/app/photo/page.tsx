@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import { titled } from "@/i18n/server";
 import { PhotoScreen } from "@/screens/photo-screen";
 
-export const metadata: Metadata = { title: "Your photo" };
+export const generateMetadata = titled("photo");
 
-export default function PhotoPage() {
+export default function Page() {
   return <PhotoScreen />;
 }

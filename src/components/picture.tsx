@@ -1,5 +1,6 @@
 import Image from "next/image";
-import type { GeneratedImage } from "@/modules/image-generation/types";
+import type { SceneImage } from "@/modules/image-generation/types";
+import { Atmosphere } from "./atmosphere";
 
 /**
  * A picture that fills its frame. Portrait crops of landscape images need more
@@ -12,12 +13,13 @@ export function Picture({
   decorative = false,
   className = "",
 }: {
-  image: GeneratedImage;
+  image: SceneImage;
   sizes?: string;
   priority?: boolean;
   decorative?: boolean;
   className?: string;
 }) {
+  if (image.kind === "none") return <Atmosphere />;
   return (
     <Image
       src={image.src}
@@ -25,7 +27,7 @@ export function Picture({
       fill
       sizes={sizes}
       preload={priority}
-      placeholder="blur"
+      placeholder={image.blur ? "blur" : "empty"}
       blurDataURL={image.blur}
       className={`object-cover ${className}`}
       style={{ objectPosition: `${image.focusX}% 50%` }}

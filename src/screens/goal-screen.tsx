@@ -3,50 +3,64 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { button } from "@/components/button";
-import { Wordmark } from "@/components/wordmark";
-import { CATEGORIES, type CategoryId } from "@/modules/goal-discovery/categories";
-import {
-  GOAL_MAX,
-  GOAL_MIN,
-  guessCategory,
-  needsSupport,
-  toDreamTitle,
-} from "@/modules/goal-discovery/goal";
-import { createProject } from "@/modules/projects/store";
+import { HelpPanel } from "@/components/help-panel";
+import { TopBar } from "@/components/top-bar";
+import { useLocale, useSwitchLocale } from "@/i18n/client";
+import { detectLanguage } from "@/i18n/locale";
+import { SWITCH_LABELS } from "@/i18n/switch-labels";
+import { GOAL_MAX, GOAL_MIN } from "@/modules/goal-intelligence/types";
+import { api } from "@/modules/projects/api";
+import { createProject, freshDream, updateProject, useCurrentProject } from "@/modules/projects/store";
 
-export function GoalScreen({ initialCategory }: { initialCategory: CategoryId | null }) {
+export function GoalScreen({ borrowed, edit }: { borrowed: number | null; edit: boolean }) {
+  const current = useCurrentProject();
+  const { m } = useLocale();
+  if (current.status === "pending") return <main className="min-h-svh" aria-busy="true" />;
+  const editing = edit && current.status === "ready" ? current.project : null;
+  const initial = editing?.goal ?? (borrowed === null ? "" : (m.examples[borrowed] ?? ""));
+  return <GoalForm initial={initial} editingId={editing?.id ?? null} />;
+}
+
+function GoalForm({ initial, editingId }: { initial: string; editingId: string | null }) {
   const router = useRouter();
+  const { locale, m } = useLocale();
+  const { switchTo } = useSwitchLocale();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [goal, setGoal] = useState("");
-  const [chosen, setChosen] = useState<CategoryId | null>(initialCategory);
-  const [problem, setProblem] = useState<"short" | "support" | null>(null);
+  const [goal, setGoal] = useState(initial);
+  const [state, setState] = useState<"idle" | "busy" | "short" | "failed" | "support" | "declined">("idle");
+  const typedIn = goal.trim().length > 12 ? detectLanguage(goal) : null;
+  const other = typedIn && typedIn !== locale ? typedIn : null;
 
-  const longEnough = goal.trim().length >= GOAL_MIN;
-  const category = chosen ?? (longEnough ? guessCategory(goal) : null);
-
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    if (needsSupport(goal)) return setProblem("support");
-    if (!longEnough || !category) {
-      setProblem("short");
+    if (goal.trim().length < GOAL_MIN) {
+      setState("short");
       field.current?.focus();
       return;
     }
-    createProject({ goal: goal.trim(), title: toDreamTitle(goal), category, answers: {} });
-    router.push("/discover");
+    setState("busy");
+    try {
+      const input = { goal: goal.trim(), locale };
+      const understood = await api.understand(input);
+      if (understood.status !== "ok") return setState(understood.status);
+      const dream = freshDream(input, understood);
+      if (editingId) updateProject(editingId, { ...dream, done: [], past: [], isExample: false });
+      else createProject(dream);
+      router.push("/discover");
+    } catch {
+      setState("failed");
+    }
   }
 
   return (
     <main className="shell flex min-h-svh flex-col">
-      <div className="py-2">
-        <Wordmark />
-      </div>
+      <TopBar />
       <form onSubmit={submit} noValidate className="my-auto w-full max-w-3xl py-8">
         <h1 className="display text-[clamp(2.5rem,10vw,5rem)]">
-          <label htmlFor="goal">What do you dream of?</label>
+          <label htmlFor="goal">{m.goal.question}</label>
         </h1>
         <p className="mt-3 text-screen-soft" id="goal-hint">
-          One sentence is enough. Write it the way you’d say it to a friend.
+          {m.goal.hint}
         </p>
 
         <textarea
@@ -55,86 +69,59 @@ export function GoalScreen({ initialCategory }: { initialCategory: CategoryId | 
           value={goal}
           onChange={(event) => {
             setGoal(event.target.value);
-            setProblem(null);
+            if (state !== "busy") setState("idle");
           }}
           maxLength={GOAL_MAX}
           rows={3}
           aria-describedby="goal-hint goal-problem"
-          aria-invalid={problem === "short"}
-          placeholder="I want to…"
+          aria-invalid={state === "short"}
+          placeholder={m.goal.placeholder}
           className="display mt-8 field-sizing-content min-h-[3.3em] w-full resize-none border-b-2 border-night-line bg-transparent pb-3 text-[clamp(1.625rem,5.5vw,2.5rem)] leading-[1.2] caret-sun placeholder:text-screen-soft/70 focus:border-sun focus:outline-none"
         />
         <div id="goal-problem" role="alert">
-          {problem === "short" && (
-            <p className="mt-3 text-sun-bright">Tell us a little more, so we know what to picture.</p>
-          )}
-          {problem === "support" && (
-            <div className="mt-4 rounded-screen border border-sun p-5">
-              <p className="font-semibold">It sounds like things are very hard right now.</p>
-              <p className="mt-1">
-                Dream isn’t the right help for this, but a person can be. You can find a free,
-                confidential helpline in your country at{" "}
-                <a className="underline" href="https://findahelpline.com" rel="noreferrer">
-                  findahelpline.com
-                </a>
-                . If you’re in danger now, call your local emergency number.
-              </p>
-            </div>
-          )}
+          {state === "short" && <p className="mt-3 text-sun-bright">{m.goal.short}</p>}
+          {state === "failed" && <p className="mt-3 text-sun-bright">{m.failed}</p>}
+          {(state === "support" || state === "declined") && <HelpPanel status={state} />}
         </div>
+
+        {other && (
+          <p className="mt-4 text-[0.9375rem] text-screen-soft">
+            {m.goal.otherLanguage}{" "}
+            <button
+              type="button"
+              lang={other}
+              onClick={() => switchTo(other)}
+              className="min-h-11 font-semibold text-sun underline underline-offset-4"
+            >
+              {SWITCH_LABELS[other]}
+            </button>
+          </p>
+        )}
 
         {goal === "" && (
           <div className="mt-6">
-            <p className="text-[0.9375rem] text-screen-soft">Or borrow one to try it out:</p>
+            <p className="text-[0.9375rem] text-screen-soft">{m.goal.borrow}</p>
             <ul className="mt-1">
-              {CATEGORIES.filter((c) => !initialCategory || c.id === initialCategory)
-                .slice(0, 3)
-                .map((c) => (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGoal(c.example);
-                        field.current?.focus();
-                      }}
-                      className="min-h-11 py-1.5 text-left underline decoration-night-line decoration-2 underline-offset-4 hover:decoration-sun"
-                    >
-                      {c.example}
-                    </button>
-                  </li>
-                ))}
+              {m.examples.slice(0, 4).map((example) => (
+                <li key={example}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGoal(example);
+                      field.current?.focus();
+                    }}
+                    className="min-h-11 py-1.5 text-left underline decoration-night-line decoration-2 underline-offset-4 hover:decoration-sun"
+                  >
+                    {example}
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
         )}
 
-        {category && goal !== "" && (
-          <fieldset className="mt-8 animate-rise">
-            <legend className="text-[0.9375rem] text-screen-soft">
-              We’d put this under the highlighted one. Change it if we’re wrong.
-            </legend>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {CATEGORIES.map((c) => (
-                <label
-                  key={c.id}
-                  className="flex min-h-11 cursor-pointer items-center rounded-screen border border-night-line px-3.5 text-[0.9375rem] hover:border-screen-soft has-checked:border-sun has-checked:bg-sun has-checked:font-semibold has-checked:text-night has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-sun"
-                >
-                  <input
-                    type="radio"
-                    name="category"
-                    value={c.id}
-                    checked={category === c.id}
-                    onChange={() => setChosen(c.id)}
-                    className="sr-only"
-                  />
-                  {c.label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
-        <button type="submit" className={button("primary", "mt-10 w-full sm:w-auto")}>
-          Continue
+        <button type="submit" disabled={state === "busy"} className={button("primary", "mt-10 w-full sm:w-auto")}>
+          {state === "busy" ? m.goal.working : m.continue}
         </button>
       </form>
     </main>

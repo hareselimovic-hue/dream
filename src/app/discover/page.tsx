@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
+import { titled } from "@/i18n/server";
 import { DiscoverScreen } from "@/screens/discover-screen";
 
-export const metadata: Metadata = { title: "Questions" };
+export const generateMetadata = titled("discover");
 
-export default function DiscoverPage() {
+export default function Page() {
   return (
-    <Suspense fallback={<main className="min-h-svh" aria-busy="true" />}>
+    <Suspense>
       <DiscoverScreen />
     </Suspense>
   );

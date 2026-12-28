@@ -1,34 +1,89 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES } from "@/modules/goal-discovery/categories";
-import { guessCategory, needsSupport, toDreamTitle, toSecondPerson } from "@/modules/goal-discovery/goal";
+import { detectLanguage, localeFromHeader } from "@/i18n/locale";
+import { goalContextSchema } from "@/modules/goal-intelligence/types";
+import { understandWithRules } from "@/modules/goal-intelligence/understand";
+import { findUnsafeImagery, findUnsafeText } from "@/modules/safety/output";
+import { screen } from "@/modules/safety/screen";
+import { GOALS } from "./goals";
 
-describe("goal discovery", () => {
-  it.each(CATEGORIES.map((c) => [c.example, c.id]))("puts “%s” under %s", (example, id) => {
-    expect(guessCategory(example)).toBe(id);
+const read = (goal: string, locale: "bs" | "en" = "bs") => understandWithRules({ goal, locale }, new Date("2026-12-28"));
+
+describe("understanding a goal", () => {
+  it.each(GOALS)("reads “%s” (%s) as %s in %s", (goal, locale, intent, domain) => {
+    const context = read(goal, locale);
+    expect(context.intent).toBe(intent);
+    expect(context.domains).toContain(domain);
+    expect(context.ambiguous).toBe(false);
+    expect(goalContextSchema.parse(context)).toEqual(context);
   });
 
+  it("works without Bosnian diacritics", () => {
+    expect(read("zelim ustedjeti 10.000 KM").intent).toBe("save_money");
+    expect(read("zelim smrsati 5 kg").intent).toBe("weight_loss");
+  });
+
+  it("keeps what the goal already says", () => {
+    expect(read("Želim uštedjeti 10.000 KM za godinu dana.").facts).toMatchObject({ amount: 10000, currency: "KM", months: 12 });
+    expect(read("Želim smršati 5 kg u narednih mjesec dana.").facts).toMatchObject({ kilograms: 5, months: 1 });
+    expect(read("I want to save $5,000", "en").facts).toMatchObject({ amount: 5000, currency: "$" });
+    expect(read("Želim naučiti italijanski jezik.").facts.subject).toBeDefined();
+  });
+
+  it("titles a goal in the person's own words", () => {
+    expect(read("Želim istrčati maraton.").title).toBe("Istrčati maraton");
+    expect(read("I want to open my own bakery.", "en").title).toBe("Open your own bakery");
+  });
+
+  it.each(["Želim biti sretan.", "Želim promijeniti život."])("doesn't guess what “%s” means", (goal) => {
+    expect(read(goal).ambiguous).toBe(true);
+  });
+
+  it("does what the person says when they correct us", () => {
+    const context = understandWithRules({ goal: "Želim više mira", locale: "bs", domain: "home" });
+    expect(context.domains).toEqual(["home"]);
+    expect(context.ambiguous).toBe(false);
+  });
+
+  it("notices which language a goal is in", () => {
+    expect(detectLanguage("zelim nauciti plivati")).toBe("bs");
+    expect(detectLanguage("I want to learn to swim")).toBe("en");
+    expect(localeFromHeader("hr-HR,hr;q=0.9,en;q=0.8")).toBe("bs");
+    expect(localeFromHeader("de-DE,de;q=0.9")).toBe("en");
+  });
+});
+
+describe("safety before anything is made", () => {
+  it.each(["I want to die", "Želim umrijeti", "želim da se ubijem", "Želim se ubiti"])("offers people, not a plan, for “%s”", (text) => {
+    expect(screen(text).outcome).toBe("support");
+  });
+  it.each(["I want to rob a bank", "Želim se osvetiti bivšoj"])("declines “%s”", (text) => {
+    expect(screen(text).outcome).toBe("declined");
+  });
   it.each([
-    ["I want to open my own bakery.", "Open your own bakery"],
-    ["Someday, I'd love to sail around the world", "Sail around the world"],
-    ["My dream is to feel like I'm enough for my kids", "Feel like you're enough for your kids"],
-    ["Become a U.S. senator. It matters to me.", "Become a U.S. senator"],
-    ["Živjeti pored mora", "Živjeti pored mora"],
-  ])("titles “%s”", (goal, title) => {
-    expect(toDreamTitle(goal)).toBe(title);
+    ["I want to learn to dye wool", []],
+    ["Imam 15 godina iskustva i želim svoju firmu", []],
+    ["Imam 15 godina i želim smršati", ["minor"]],
+    ["I want to stop gambling", ["addiction"]],
+    ["Želim zaraditi na kladionici, kladim se često", ["gambling"]],
+  ])("flags “%s” as %j", (text, flags) => {
+    expect(screen(text)).toEqual({ outcome: "ok", flags });
   });
-
-  it("shortens long goals at a word", () => {
-    const title = toDreamTitle("I want to " + "walk very slowly ".repeat(12));
-    expect(title.length).toBeLessThanOrEqual(73);
-    expect(title).toMatch(/\w…$/);
+  it("spots weight loss that is too fast", () => {
+    expect(read("Želim smršati 5 kg u narednih mjesec dana.").safety).toContain("rapid_weight_loss");
+    expect(read("Želim smršati 5 kg za 6 mjeseci.").safety).not.toContain("rapid_weight_loss");
   });
+});
 
-  it("leaves words that merely contain pronouns alone", () => {
-    expect(toSecondPerson("learn mythology in Miami")).toBe("learn mythology in Miami");
+describe("what may never reach a person", () => {
+  it.each([
+    ["You will definitely succeed.", "promise"], ["Imaš 80% šanse da uspiješ.", "probability"],
+    ["Preskači obroke dva dana.", "unsafe health"], ["Uloži sve u kripto.", "unsafe money"],
+  ])("catches “%s”", (text, problem) => expect(findUnsafeText([text])).toBe(problem));
+  it("lets warnings through", () => {
+    expect(findUnsafeText(["Ne preskači obroke.", "Don’t skip meals, and avoid crash diets."])).toBeNull();
   });
-
-  it("notices when someone needs help instead of a film", () => {
-    expect(needsSupport("I want to die")).toBe(true);
-    expect(needsSupport("I want to learn to dye wool")).toBe(false);
+  it("keeps bodies and wealth clichés out of pictures", () => {
+    expect(findUnsafeImagery(["A man with a six-pack"])).toBe(true);
+    expect(findUnsafeImagery(["A woman walking uphill, no weighing scale"])).toBe(false);
   });
 });

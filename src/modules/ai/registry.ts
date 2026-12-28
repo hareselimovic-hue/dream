@@ -1,34 +1,27 @@
 import "server-only";
 
-import { mockImageProvider } from "@/modules/image-generation/mock-provider";
+import { sampleImageProvider } from "@/modules/image-generation/samples";
 import type { ImageProvider } from "@/modules/image-generation/types";
-import { mockBlueprintProvider } from "@/modules/roadmap/mock-provider";
-import type { BlueprintProvider } from "@/modules/roadmap/types";
-import { mockStoryboardProvider } from "@/modules/storyboard/mock-provider";
-import type { StoryboardProvider } from "@/modules/storyboard/types";
+import { anthropicTextProvider } from "./anthropic";
+import type { TextProvider } from "./text-provider";
 
 /**
  * The only place that knows which AI provider does what. Runs on the server,
- * so provider keys never reach the browser. To add a provider, implement the
- * interface, list it here and set the environment variable.
+ * so provider keys never reach the browser. Everything is off by default: a
+ * paid provider starts only when someone sets its variable on purpose.
  */
-const blueprintProviders = [mockBlueprintProvider];
-const storyboardProviders = [mockStoryboardProvider];
-const imageProviders = [mockImageProvider];
+const DEFAULT_MODEL = "claude-opus-5-6";
 
-function pick<T extends { id: string }>(envName: string, providers: T[]): T {
-  const id = process.env[envName] || "mock";
-  const provider = providers.find((p) => p.id === id);
-  if (!provider) {
-    const known = providers.map((p) => p.id).join(", ");
-    throw new Error(`${envName}="${id}" is not a known provider. Known: ${known}`);
-  }
-  return provider;
+/** Null means the built-in rules write everything, for free. */
+export function getTextProvider(): TextProvider | null {
+  const id = process.env.TEXT_PROVIDER || "rules";
+  if (id === "rules") return null;
+  if (id === "anthropic") return anthropicTextProvider(process.env.TEXT_MODEL || DEFAULT_MODEL);
+  throw new Error(`TEXT_PROVIDER="${id}" is not a known provider. Known: rules, anthropic`);
 }
 
-export const getBlueprintProvider = (): BlueprintProvider =>
-  pick("BLUEPRINT_PROVIDER", blueprintProviders);
-export const getStoryboardProvider = (): StoryboardProvider =>
-  pick("STORYBOARD_PROVIDER", storyboardProviders);
-export const getImageProvider = (): ImageProvider =>
-  pick("IMAGE_PROVIDER", imageProviders);
+export function getImageProvider(): ImageProvider {
+  const id = process.env.IMAGE_PROVIDER || "samples";
+  if (id === "samples") return sampleImageProvider;
+  throw new Error(`IMAGE_PROVIDER="${id}" is not a known provider. Known: samples`);
+}

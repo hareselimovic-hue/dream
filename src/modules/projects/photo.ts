@@ -15,21 +15,26 @@ const listeners = new Set<() => void>();
 /** Used when sessionStorage is full or blocked. */
 const memory = new Map<string, string>();
 
-export class PhotoError extends Error {}
+/** The code is a key in the "photo" part of the dictionaries. */
+export class PhotoError extends Error {
+  constructor(readonly code: "wrongType" | "tooBig" | "broken") {
+    super(code);
+  }
+}
 
 /** Shrinks the photo and re-encodes it, which also strips location metadata. */
 export async function preparePhoto(file: File): Promise<string> {
   if (!ACCEPTED_TYPES.includes(file.type)) {
-    throw new PhotoError("That file type won’t work here. Choose a JPG, PNG or WebP photo.");
+    throw new PhotoError("wrongType");
   }
   if (file.size > MAX_FILE_BYTES) {
-    throw new PhotoError("That photo is over 15 MB. Choose a smaller one.");
+    throw new PhotoError("tooBig");
   }
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
-    throw new PhotoError("We couldn’t open that photo. Try another one.");
+    throw new PhotoError("broken");
   }
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");

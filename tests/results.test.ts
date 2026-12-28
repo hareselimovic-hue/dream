@@ -1,92 +1,131 @@
 import { describe, expect, it } from "vitest";
-import { briefSchema } from "@/modules/ai/brief-schema";
-import { CATEGORY_IDS } from "@/modules/goal-discovery/categories";
-import { mockImageProvider } from "@/modules/image-generation/mock-provider";
-import { EXAMPLE_BRIEF } from "@/modules/projects/example";
-import { buildBlueprint } from "@/modules/roadmap/mock-provider";
-import type { DreamBrief } from "@/modules/roadmap/types";
-import { mockStoryboardProvider } from "@/modules/storyboard/mock-provider";
-import type { Storyboard } from "@/modules/storyboard/types";
+import { detectLanguage, plain } from "@/i18n/locale";
+import { rebuild } from "@/modules/ai/engine";
+import { sampleImage } from "@/modules/image-generation/samples";
+import { EXAMPLE } from "@/modules/projects/example";
+import type { DreamProject } from "@/modules/projects/types";
+import { progressOf, withPlan } from "@/modules/roadmap/progress";
+import { planBodySchema } from "@/modules/roadmap/types";
+import { findUnsafeImagery, findUnsafeText } from "@/modules/safety/output";
+import { storyBodySchema } from "@/modules/storyboard/types";
 import { buildFilm } from "@/modules/video-rendering/build-film";
 import { sampleShot } from "@/modules/video-rendering/sample";
+import { dream, strings } from "./helpers";
+import { GOALS } from "./goals";
 
-const now = new Date("2026-12-31T22:00:00Z");
-const brief = (patch: Partial<DreamBrief["answers"]>, category = EXAMPLE_BRIEF.category): DreamBrief =>
-  ({ ...EXAMPLE_BRIEF, category, answers: { ...EXAMPLE_BRIEF.answers, ...patch } }) as DreamBrief;
+const EXTRA = [
+  "Želim promijeniti posao.", "Želim bolje spavati.", "Želim otplatiti dugove.", "Želim napisati knjigu.",
+  "Želim urediti svoj dom.", "Želim više samopouzdanja.", "Želim naći partnera.", "Želim naučiti kuhati.",
+  "Želim postati doktor.", "Želim biti sretan.", "Želim da mi pas bude poznat na internetu.",
+].map((goal) => [goal, "bs"] as const);
+const ALL = [...GOALS.map(([goal, locale]) => [goal, locale] as const), ...EXTRA];
 
-async function storyboardFor(b: DreamBrief): Promise<Storyboard> {
-  const drafts = await mockStoryboardProvider.generate(b);
-  const images = await mockImageProvider.generate(drafts);
-  return {
-    source: "mock",
-    createdAt: now.toISOString(),
-    scenes: drafts.map((d, i) => ({ ...d, image: images[i] })),
-    userMoment: "The door opening",
-  };
-}
+describe("plans and stories", () => {
+  it.each(ALL)("are complete, safe and in one language for “%s”", (goal, locale) => {
+    for (const pick of [0, 1, 2, 9, "skip"] as const) {
+      const { plan, story } = dream(goal, locale, { pick });
+      planBodySchema.parse(plan);
+      storyBodySchema.parse(story.body);
+      const texts = strings({ ...plan, milestones: plan.milestones.map(({ id: _, actions, ...m }) => [m, actions.map(({ id: __, ...a }) => a)]) });
+      const shown = [...texts, story.body.title, story.body.narrative, ...story.body.scenes.flatMap((s) => [s.title, s.caption, s.description])];
+      expect(shown.join("\n")).not.toMatch(/undefined|NaN|\bnull\b|\[object|\{|\}/);
+      expect(findUnsafeText(shown)).toBeNull();
+      expect(findUnsafeImagery([story.body.direction, ...story.body.scenes.map((s) => s.imagePrompt)])).toBe(false);
+      // The person's own words may be in any language, so look at long texts only.
+      const wrong = locale === "bs" ? "en" : "bs";
+      expect(texts.filter((t) => t.length > 60 && detectLanguage(t) === wrong)).toEqual([]);
 
-describe("blueprint", () => {
-  it("spaces milestones in order and ends on the target date", () => {
-    for (const timeline of ["3", "6", "12", "24", "none"]) {
-      const plan = buildBlueprint(brief({ timeline }), now);
-      const dates = plan.milestones.map((m) => m.targetDate);
-      expect(dates).toEqual([...dates].sort());
-      expect(dates.at(-1)).toBe(plan.goal.targetDate);
-    }
-    // End of a long month must not skip into the month after.
-    expect(buildBlueprint(brief({ timeline: "3" }), now).goal.targetDate).toBe("2027-03-01");
-  });
-
-  it("says when the timing is too tight, and only then", () => {
-    expect(buildBlueprint(brief({ timeline: "3", hours: "2" }), now).assumptions.tight).toMatch(/tight/);
-    expect(buildBlueprint(brief({ timeline: "24", hours: "15" }), now).assumptions.tight).toBeNull();
-  });
-
-  it("answers the obstacles the user named", () => {
-    const plan = buildBlueprint(brief({ obstacles: ["duties"] }), now);
-    expect(plan.obstacles[0].risk).toBe("Family or work duties");
-  });
-
-  it("starts differently for someone who stopped before", () => {
-    const plan = buildBlueprint(brief({ stage: "stalled", stall_reason: "life" }), now);
-    expect(plan.firstSteps[0].title).toBe("Write down why it stopped");
-    expect(plan.obstacles.some((o) => o.risk.includes("as last time"))).toBe(true);
-  });
-
-  it("never drops a step that a later one refers to", () => {
-    for (const stage of ["idea", "started", "stalled"]) {
-      const titles = buildBlueprint(brief({ stage }), now).firstSteps.map((s) => s.title);
-      expect(titles.indexOf("Write down ten names")).toBeGreaterThanOrEqual(0);
-      expect(titles.indexOf("Message two of them")).toBeGreaterThan(titles.indexOf("Write down ten names"));
+      const ids = plan.milestones.flatMap((m) => m.actions.map((a) => a.id));
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(plan.milestones[0].actions.length).toBeGreaterThanOrEqual(3);
+      for (const id of Object.values(story.samples)) if (id) sampleImage(id);
+      // Image models are briefed in English, whatever the person reads.
+      // The person's own words at the end are the exception.
+      for (const s of story.body.scenes) expect(detectLanguage(s.imagePrompt.split(" Setting:")[0])).toBe("en");
     }
   });
 
-  it("works when every question was skipped", () => {
-    for (const category of CATEGORY_IDS) {
-      const plan = buildBlueprint({ ...EXAMPLE_BRIEF, category, answers: {} }, now);
-      expect(plan.firstSteps).toHaveLength(3);
-      expect(JSON.stringify(plan)).not.toMatch(/undefined|NaN/);
+  it("differ for two people with the same goal", () => {
+    const beginner = dream("Želim biti u boljoj fizičkoj spremi.", "bs", { pick: 0 });
+    const other = dream("Želim biti u boljoj fizičkoj spremi.", "bs", { pick: 2 });
+    const actions = (d: typeof beginner) => d.plan.milestones.flatMap((m) => m.actions.map((a) => a.title + a.how));
+    const shared = actions(beginner).filter((a) => actions(other).includes(a)).length;
+    expect(beginner.plan.summary).not.toBe(other.plan.summary);
+    expect(shared).toBeLessThan(actions(beginner).length * 0.75);
+  });
+
+  it.each([
+    "Želim smršati 5 kg u narednih mjesec dana.",
+    "Želim istrčati maraton za 2 mjeseca.",
+    "Želim otvoriti restoran za 3 mjeseca.",
+  ])("say so when “%s” is too soon, and keep the goal", (goal) => {
+    const { plan, context } = dream(goal);
+    expect(plan.reality?.text).toBeTruthy();
+    expect(plan.reality?.instead).toBeTruthy();
+    expect(context.goal).toBe(goal);
+  });
+
+  it("don't warn about time that is enough", () => {
+    expect(dream("Želim smršati 5 kg za 10 mjeseci.").plan.reality).toBeNull();
+  });
+
+  it("tell someone with health goals when to ask a professional", () => {
+    expect(plain(dream("Želim smršati 5 kg u narednih mjesec dana.").plan.care.join(" "))).toMatch(/doktor|ljekar|strucn/);
+  });
+});
+
+describe("the example on the landing page", () => {
+  it.each(["bs", "en"] as const)("is a finished dream in %s, with real pictures", async (locale) => {
+    const result = await rebuild(EXAMPLE[locale]);
+    if (result.status !== "ok") throw new Error(result.status);
+    expect(result.interviewDone).toBe(true);
+    // Answers that no question asks for would be dead weight.
+    expect(result.questions.map((q) => q.id).sort()).toEqual(Object.keys(EXAMPLE[locale].answers).sort());
+    expect(result.story!.scenes.every((s) => s.image.kind === "sample")).toBe(true);
+    expect(result.plan!.source).toBe("rules");
+  });
+});
+
+describe("the film", () => {
+  it.each(GOALS)("of “%s” lasts 25 to 40 seconds", (goal, locale) => {
+    const { body } = dream(goal, locale).story;
+    const scenes = body.scenes.map((s) => ({ ...s, image: { kind: "none" as const } }));
+    for (const moment of [null, "„Trenutak“"]) {
+      const film = buildFilm(body.title, { scenes, moment }, { moment, end: "Kraj", nextStep: "Korak" });
+      expect(film.durationMs).toBeGreaterThanOrEqual(25_000);
+      expect(film.durationMs).toBeLessThanOrEqual(40_500);
+      // Something is always on screen, and captions stay up long enough to read.
+      for (let t = 250; t <= film.durationMs; t += 250) {
+        // The first frames fade in from black.
+        expect(film.shots.some((s, i) => sampleShot(s, film.shots[i + 1], t).opacity > 0)).toBe(true);
+      }
+      for (const caption of film.captions) expect(caption.end - caption.start).toBeGreaterThanOrEqual(3500);
     }
   });
 });
 
-describe("film", () => {
-  it.each(CATEGORY_IDS)("has no gap and no blank frame for %s", async (category) => {
-    const b = brief({}, category);
-    const film = buildFilm(b.title, await storyboardFor(b), buildBlueprint(b, now));
-    for (let t = 1500; t < film.durationMs; t += 50) {
-      const opaque = film.shots.some((s, i) => sampleShot(s, film.shots[i + 1], t).opacity > 0.999);
-      expect(opaque, `t=${t}`).toBe(true);
-    }
-    expect(film.captions.some((c) => c.text === "“The door opening”")).toBe(true);
-    expect(film.durationMs).toBeLessThanOrEqual(45_000);
-  });
-});
+describe("progress", () => {
+  const { plan: body } = dream("Želim naučiti italijanski jezik.");
+  const plan = { ...body, source: "rules" as const, createdAt: "", startingPoint: [], months: null };
+  const [first, second] = plan.milestones;
 
-describe("request validation", () => {
-  it("accepts the example and rejects junk", () => {
-    expect(briefSchema.safeParse(EXAMPLE_BRIEF).success).toBe(true);
-    expect(briefSchema.safeParse({ ...EXAMPLE_BRIEF, category: "astrology" }).success).toBe(false);
-    expect(briefSchema.safeParse({ ...EXAMPLE_BRIEF, goal: "x".repeat(500) }).success).toBe(false);
+  it("moves to the next action, then the next milestone, then the end", () => {
+    expect(progressOf(plan, []).next?.action.id).toBe(first.actions[0].id);
+    expect(progressOf(plan, [first.actions[0].id]).next?.action.id).toBe(first.actions[1].id);
+    const firstDone = first.actions.map((a) => a.id);
+    expect(progressOf(plan, firstDone)).toMatchObject({ current: 1, reached: 1 });
+    expect(progressOf(plan, firstDone).next?.action.id).toBe(second.actions[0].id);
+    const all = plan.milestones.flatMap((m) => m.actions.map((a) => a.id));
+    expect(progressOf(plan, all)).toEqual({ current: null, next: null, reached: plan.milestones.length });
+  });
+
+  it("keeps finished work when a revised plan no longer contains it", () => {
+    const done = [first.actions[0].id];
+    const project = { plan, done, past: [] } as unknown as DreamProject;
+    const shorter = { ...plan, milestones: plan.milestones.slice(1) };
+    const revised = withPlan(project, shorter);
+    expect(revised.past).toEqual([{ id: first.actions[0].id, title: first.actions[0].title }]);
+    // And it isn't listed twice when the step comes back.
+    expect(withPlan({ ...project, ...revised } as DreamProject, plan).past).toEqual([]);
   });
 });

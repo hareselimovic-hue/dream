@@ -1,44 +1,77 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORY_IDS } from "@/modules/goal-discovery/categories";
-import { activeQuestions, firstUnanswered, isComplete, progress, withAnswer } from "@/modules/questionnaire/engine";
-import type { Answers } from "@/modules/questionnaire/types";
+import { plain } from "@/i18n/locale";
+import { withAnswer } from "@/modules/questionnaire/interview";
+import { MAX_QUESTIONS, questionSchema } from "@/modules/questionnaire/types";
+import { INTENT_IDS } from "@/modules/goal-intelligence/types";
+import { packById } from "@/modules/packs";
+import { dream, strings } from "./helpers";
+import { GOALS } from "./goals";
 
-const ids = (category: (typeof CATEGORY_IDS)[number], answers: Answers = {}) =>
-  activeQuestions({ category, answers }).map((q) => q.id);
+/** Money words that have no place in a question about, say, fitness. */
+const MONEY = /\b(novac|novca|novcem|usted|stednj|prihod|plat[aue]|budzet|dug(ova|ovi)|kredit|rat[aeu]|troskov|savings?|income|salary|budget|debts?|loan|money|afford|cost)/;
+const NEEDS_NO_MONEY = ["fitness", "run_event", "weight_loss", "learn_language", "leadership", "family_time", "learn_instrument"];
 
-describe("questionnaire", () => {
-  it("adapts to the category", () => {
-    expect(ids("travel")).toContain("travel_kind");
-    expect(ids("career")).not.toContain("travel_kind");
-  });
-
-  it("branches on earlier answers", () => {
-    expect(ids("career", { career_path: "own" })).toContain("first_customer");
-    expect(ids("career", { career_path: "new_role" })).toContain("role_gap");
-    expect(ids("travel", { travel_kind: "physical" })).not.toContain("ties");
-  });
-
-  it("drops answers that a changed answer makes irrelevant", () => {
-    const answers = { stage: "stalled", stall_reason: "money", career_path: "own", first_customer: "type" };
-    const next = withAnswer({ category: "career", answers }, "career_path", "grow");
-    expect(next).toEqual({ stage: "stalled", stall_reason: "money", career_path: "grow" });
-  });
-
-  it.each(CATEGORY_IDS)("can be finished for %s, choosing any option", (category) => {
-    for (const pick of [0, 1, 2, 99]) {
-      let answers: Answers = {};
-      let last = 0;
-      for (let guard = 0; guard < 30; guard++) {
-        const q = firstUnanswered({ category, answers });
-        if (!q) break;
-        const value =
-          q.kind === "text" ? "" : q.kind === "multi" ? [] : q.options[Math.min(pick, q.options.length - 1)].value;
-        answers = withAnswer({ category, answers }, q.id, value);
-        last = progress({ category, answers });
+describe("adaptive questions", () => {
+  it.each(GOALS)("asks 4 to 6 good questions about “%s”", (goal, locale) => {
+    for (const pick of [0, 1, 2, 9]) {
+      const { questions, ids } = dream(goal, locale, { pick });
+      expect(questions.length).toBeGreaterThanOrEqual(4);
+      expect(questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const { group: _, ...q } of questions) {
+        questionSchema.parse(q);
+        if (q.kind !== "text") expect(q.options.length).toBeGreaterThanOrEqual(2);
       }
-      expect(isComplete({ category, answers })).toBe(true);
-      expect(last).toBe(1);
-      expect(Object.keys(answers).length).toBeLessThanOrEqual(12);
     }
+  });
+
+  it.each(GOALS.filter(([, , intent]) => NEEDS_NO_MONEY.includes(intent)))("never brings up money for “%s”", (goal, locale) => {
+    for (const pick of [0, 1, 2, 3, 9]) {
+      const { questions, plan } = dream(goal, locale, { pick });
+      expect(strings(questions).map(plain).filter((s) => MONEY.test(s))).toEqual([]);
+      expect(strings(plan).map(plain).filter((s) => /\b(ustedj|stednj|investi|savings account|emergency fund)/.test(s))).toEqual([]);
+    }
+  });
+
+  it("asks about money when the goal is money", () => {
+    expect(strings(dream("Želim uštedjeti 10.000 KM.").questions).map(plain).some((s) => MONEY.test(s))).toBe(true);
+  });
+
+  it("doesn't ask for what the goal already says", () => {
+    expect(dream("Želim uštedjeti 10.000 KM.").ids).toContain("when");
+    expect(dream("Želim uštedjeti 10.000 KM za 12 mjeseci.").ids).not.toContain("when");
+    expect(dream("Želim naučiti italijanski od nule.").ids).not.toContain("level");
+    expect(dream("Želim naučiti italijanski.").ids).toContain("level");
+  });
+
+  it("asks two people with the same goal different questions", () => {
+    const texts = (level: string) =>
+      dream("Želim naučiti italijanski jezik.", "bs", { choices: { use: level } }).questions.map((q) => q.prompt);
+    expect(texts("work")).not.toEqual(texts("talk"));
+  });
+
+  it.each([["Želim biti sretan.", "bs"], ["I want a better life.", "en"]] as const)("starts “%s” by asking which part of life", (goal, locale) => {
+    const health = dream(goal, locale, { choices: { area: "health" } });
+    const travel = dream(goal, locale, { choices: { area: "travel" } });
+    expect(health.ids[0]).toBe("area");
+    expect(health.ids.slice(1)).not.toEqual(travel.ids.slice(1));
+    expect(health.plan.milestones.map((m) => m.id)).not.toEqual(travel.plan.milestones.map((m) => m.id));
+    expect(health.questions.length).toBeLessThanOrEqual(MAX_QUESTIONS);
+  });
+
+  it("works out later questions again when an earlier answer changes", () => {
+    const before = dream("Želim naučiti italijanski jezik.", "bs", { choices: { use: "talk" } });
+    const first = before.questions[0];
+    const other = first.options.find((o) => o.value !== "talk")!;
+    const after = withAnswer(before, first.id, { values: [other.value] });
+    expect(after.interviewDone).toBe(false);
+    expect(after.questions.every((q) => q.group <= first.group)).toBe(true);
+    // Nothing is thrown away: what is asked again is already filled in.
+    expect(Object.keys(after.answers)).toEqual(Object.keys(before.answers));
+    expect(withAnswer(before, first.id, before.answers[first.id]).interviewDone).toBe(true);
+  });
+
+  it("has something to ask for every intent", () => {
+    for (const intent of INTENT_IDS) expect(packById(intent).intent).toBe(intent);
   });
 });

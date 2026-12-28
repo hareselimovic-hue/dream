@@ -2,10 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { fill } from "@/i18n/fill";
+import { useLocale } from "@/i18n/client";
 import { openProject, removeProject, resumePath, useProjects } from "@/modules/projects/store";
+import { progressOf } from "@/modules/roadmap/progress";
 
 /** Appears on the landing page once this browser has dreams in it. */
 export function SavedDreams() {
+  const { saved } = useLocale().m;
   const projects = useProjects();
   const router = useRouter();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -14,7 +18,7 @@ export function SavedDreams() {
   return (
     <section className="shell pt-16 sm:pt-24" aria-labelledby="saved">
       <h2 id="saved" className="display text-[2rem]">
-        Pick up where you left off
+        {saved.title}
       </h2>
       <ul className="mt-5 border-t border-night-line">
         {projects.map((project) => (
@@ -33,10 +37,13 @@ export function SavedDreams() {
               {project.title}
               <span className="block text-[0.9375rem] text-screen-soft">
                 {project.isExample
-                  ? "Example"
-                  : project.blueprint
-                    ? "Vision and Blueprint ready"
-                    : "Questions not finished"}
+                  ? saved.example
+                  : project.plan
+                    ? fill(saved.ready, {
+                        done: progressOf(project.plan, project.done).reached,
+                        total: project.plan.milestones.length,
+                      })
+                    : saved.unfinished}
               </span>
             </button>
             {confirming === project.id ? (
@@ -47,24 +54,24 @@ export function SavedDreams() {
                   onClick={() => removeProject(project.id)}
                   className="min-h-11 px-3 font-semibold text-sun"
                 >
-                  Delete it
+                  {saved.confirm}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirming(null)}
                   className="min-h-11 pl-3 text-screen-soft"
                 >
-                  Keep it
+                  {saved.keep}
                 </button>
               </span>
             ) : (
               <button
                 type="button"
                 onClick={() => setConfirming(project.id)}
-                aria-label={`Delete ${project.title}`}
+                aria-label={fill(saved.removeNamed, { title: project.title })}
                 className="min-h-11 pl-3 text-screen-soft hover:text-screen"
               >
-                Delete
+                {saved.remove}
               </button>
             )}
           </li>
