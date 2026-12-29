@@ -26,9 +26,25 @@ Safety flags found by our rules can't be removed by a model. A refusal isn't ret
 
 ## Switching on the text model
 
-Set `TEXT_PROVIDER=anthropic` and sign in (see the README). Know this first:
+Two adapters reach the same Claude model with the same prompts and checks:
 
-- **Cost.** About 4 calls per dream. Rough estimate: **$0.15 to $0.30 per dream** with Claude Opus 5.6 ($4 per million input tokens, $20 output), and about half with Claude Sonnet 5.6 ($2 and $10). This is worked out from expected lengths, not measured. The logs record real token counts.
+- `claude-code` runs Claude Code on the developer's own computer with their subscription. For private testing only.
+- `anthropic` uses the API. This is the one for a public version. It has only been tested against a stand-in server.
+
+Real-model test through `claude-code`, 28 December 2026, Claude Opus 5.6, the 12 acceptance goals: 48 calls, all accepted on the first attempt.
+
+| Step | Average wait |
+| --- | --- |
+| Understanding the goal and first questions | 8 s |
+| Each further group of questions | 7 s |
+| Story | 15 s |
+| Plan (runs alongside the story) | 24 s, 31 s at most |
+
+Twice the model put a letter from another language into a Bosnian word ("Prolazиš", "možeś"). `letters.ts` now repairs that.
+
+Before using the API, know this:
+
+- **Cost.** About 4 calls per dream. The token counts from the test above come to **about $0.16 per dream** at API prices for Claude Opus 5.6 ($4 per million input tokens, $20 output). Claude Sonnet 5.6 costs half as much per token ($2 and $10), but its quality is untested here.
 - **Privacy.** Goals and answers go to Anthropic. Claude Opus 5.6 requires 30-day data retention. The privacy policy must say so.
 - **Fallback model.** If Claude's safety classifier declines, the API may retry on another Claude model. This is on in `anthropic.ts` (`fallbacks: "default"`).
 - **Limit.** `AI_DAILY_CALLS` counts in memory per server instance. It protects a private test, not a public launch.
@@ -71,6 +87,6 @@ Recommended order: pictures without a personal photo first, and the look of a co
 
 ## Open questions
 
-1. Is the model's Bosnian natural enough? A native speaker should judge this before launch.
+1. Is the model's Bosnian natural enough? It reads well in the first 12 results, but a native speaker should judge this before launch.
 2. How much better than the rules is it, and is that worth the cost for free users?
 3. Should people be able to redo one scene or one milestone?

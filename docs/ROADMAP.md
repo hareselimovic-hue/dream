@@ -6,7 +6,7 @@ The full journey with sample content.
 
 ## Phase 2: Personal experience (ready for review)
 
-Goal understanding, adaptive questions, Bosnian and English, My Dream and My Plan, stories and plans built from each person's answers, progress. All of it runs on built-in rules. The text model adapter is written and tested against a stand-in, never against a real model.
+Goal understanding, adaptive questions, Bosnian and English, My Dream and My Plan, stories and plans built from each person's answers, progress. All of it runs on built-in rules. The text model is off by default. It passed a first private test on 12 goals (see `AI_ENGINE.md`).
 
 **Gate:** the founder reviews the experience and decides on a budget for Phase 3.
 
@@ -14,7 +14,7 @@ A useful test: hand a phone to five people who don't know the project, ask for a
 
 ## Phase 3: Real text and pictures
 
-1. Switch on the text model for a private test. Compare it with the rules on the goals in `tests/goals.ts` plus about 40 more, and have a native speaker judge the Bosnian
+1. Extend the private text test from 12 goals to about 50 (`npm run compare`), and have a native speaker judge the Bosnian
 2. Rate limits per visitor and a moderation service, before any public link
 3. One image provider without personal photos. Test whether four scenes look like one story
 4. A public test with a small group

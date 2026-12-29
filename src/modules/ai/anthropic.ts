@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { RefusedError, type TextProvider, type TextTask } from "./text-provider";
 
 /** Understanding is quick work. Stories and plans deserve more thought. */
-const EFFORT: Record<TextTask, "low" | "medium"> = {
+export const EFFORT: Record<TextTask, "low" | "medium"> = {
   understand: "low", questions: "low", story: "medium", plan: "medium",
 };
 

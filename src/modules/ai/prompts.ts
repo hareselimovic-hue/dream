@@ -32,6 +32,7 @@ If you ask about a time frame, use the id "when" and option values that are a nu
 - Ask only what changes the story or the plan for this goal. Money belongs in the interview only when the goal is about money or can't happen without it.
 - Never ask what the goal or an earlier answer already says.
 - One thing per question, in everyday words. 3 to 5 suggested answers that fit this goal. The app adds its own "something else" and "skip", so don't.
+- placeholder: only the example answer itself, without "e.g.".
 - Use kind "text" with no options for open questions, "many" when two answers can be true at once.`,
   story: `Write a short visual story: a believable glimpse of ordinary life after the goal has been reached. 3 or 4 connected scenes with the same person, place and light.
 - title: a specific image or moment, under 60 characters. narrative: 2 to 4 sentences, under 450 characters.
@@ -40,13 +41,14 @@ If you ask about a time frame, use the id "when" and option values that are a nu
 - imagePrompt: English, one concrete scene, faces turned away or partly hidden, no text, no brands, no real people.
 - availablePhotos lists stock photos. Give a scene the id of one only if the photo truly shows that scene.`,
   plan: `Write the plan.
-- summary: what they're aiming for and how this plan gets there, in 1 or 2 sentences.
+- It is read on a phone, so keep every field short: one sentence, two in "how" and "reality", each under 160 characters.
+- summary: what they're aiming for and how this plan gets there.
 - 3 to 5 milestones that build on each other. Each has a detail (how it moves the goal closer and why it comes now), doneWhen, one indicator that can be counted or seen, and 1 to 4 actions.
 - The first milestone needs at least three actions that can start this week. They fit the person's time, place, experience and limits.
 - Each action: title (starts with a verb), how (concretely what to do), why, doneWhen.
 - assumptions: mark each as known (they told you), estimate or assumption.
 - reality: null, or a kind explanation when goal and time don't fit, with a nearer milestone in "instead".
-- care: up to 4 short safety notes that matter for this goal, or none.
+- care: at most 2 safety notes that matter for this goal, or none. A goal without a health, money or safety side needs none.
 - ids: short kebab-case English words. If existingActionIds is present, keep an id when the action is still the same.`,
 };
 

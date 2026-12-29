@@ -33,6 +33,7 @@ function model(...replies: (unknown | Error)[]) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("TEXT_PROVIDER", "");
   logged = [];
   vi.spyOn(console, "info").mockImplementation((line: string) => void logged.push(line));
 });

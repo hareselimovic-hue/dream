@@ -18,6 +18,7 @@ import { screen } from "@/modules/safety/screen";
 import { storyWithRules } from "@/modules/storyboard/rules";
 import { storyBodySchema, type Story, type StoryBody } from "@/modules/storyboard/types";
 import { takeCall } from "./budget";
+import { fixLettersIn } from "./letters";
 import { systemPrompt } from "./prompts";
 import { getImageProvider, getTextProvider } from "./registry";
 import { questionsDraft, storyDraft, understandingDraft, type QuestionDraft } from "./schemas";
@@ -45,6 +46,7 @@ async function ask<S extends z.ZodType, T>(
 ): Promise<T | null> {
   const provider = getTextProvider();
   if (!provider) return null;
+  const sent = JSON.stringify(input);
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     if (!takeCall()) {
       log({ task, outcome: "daily limit" });
@@ -57,11 +59,12 @@ async function ask<S extends z.ZodType, T>(
         task,
         schema,
         system: systemPrompt(task, locale),
-        input: JSON.stringify(input),
+        input: sent,
         signal: AbortSignal.timeout(TIMEOUT_MS[task]),
       });
       tokens = { in: result.tokensIn, out: result.tokensOut };
-      const accepted = accept(schema.parse(result.value));
+      const value = locale === "bs" ? fixLettersIn(result.value, sent) : result.value;
+      const accepted = accept(schema.parse(value));
       log({ task, provider: provider.id, attempt, ms: Date.now() - started, ...tokens, outcome: "ok" });
       return accepted;
     } catch (error) {

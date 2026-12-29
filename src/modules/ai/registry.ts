@@ -3,6 +3,7 @@ import "server-only";
 import { sampleImageProvider } from "@/modules/image-generation/samples";
 import type { ImageProvider } from "@/modules/image-generation/types";
 import { anthropicTextProvider } from "./anthropic";
+import { claudeCodeTextProvider } from "./claude-code";
 import type { TextProvider } from "./text-provider";
 
 /**
@@ -16,8 +17,10 @@ const DEFAULT_MODEL = "claude-opus-5-6";
 export function getTextProvider(): TextProvider | null {
   const id = process.env.TEXT_PROVIDER || "rules";
   if (id === "rules") return null;
-  if (id === "anthropic") return anthropicTextProvider(process.env.TEXT_MODEL || DEFAULT_MODEL);
-  throw new Error(`TEXT_PROVIDER="${id}" is not a known provider. Known: rules, anthropic`);
+  const model = process.env.TEXT_MODEL || DEFAULT_MODEL;
+  if (id === "anthropic") return anthropicTextProvider(model);
+  if (id === "claude-code") return claudeCodeTextProvider(model);
+  throw new Error(`TEXT_PROVIDER="${id}" is not a known provider. Known: rules, claude-code, anthropic`);
 }
 
 export function getImageProvider(): ImageProvider {

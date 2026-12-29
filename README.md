@@ -42,12 +42,26 @@ All are optional and read on the server only. Copy `.env.example` to `.env.local
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TEXT_PROVIDER` | `rules` | `anthropic` lets a Claude model write questions, stories and plans. **This costs money on every dream** |
-| `TEXT_MODEL` | `claude-opus-5-6` | Used only with `anthropic` |
-| `AI_DAILY_CALLS` | `200` | Paid calls per day and server instance. After that, the built-in rules take over |
+| `TEXT_PROVIDER` | `rules` | `claude-code` or `anthropic` lets a Claude model write questions, stories and plans. See below |
+| `TEXT_MODEL` | `claude-opus-5-6` | Used with `claude-code` and `anthropic` |
+| `AI_DAILY_CALLS` | `200` | Model calls per day and server instance. After that, the built-in rules take over |
 | `IMAGE_PROVIDER` | `samples` | The only choice today |
 
-To sign in for the text model on your own machine:
+### Trying real AI text
+
+**On your own computer, with your Claude subscription.** Install Claude Code (the VS Code extension is enough), sign in, and set `TEXT_PROVIDER=claude-code`. There is no extra bill, but every dream uses part of your limit. It's for trying things out yourself: it refuses to run on Vercel or in CI, because a subscription can't serve other people.
+
+To see the model next to the built-in rules for the 12 acceptance goals:
+
+```bash
+TEXT_PROVIDER=claude-code npm run compare                      # all 12, about 48 calls
+TEXT_PROVIDER=claude-code ONLY=1,3 npm run compare             # only some
+TEXT_PROVIDER=claude-code GOAL="Your goal" npm run compare     # your own
+```
+
+The results land in `evals/results/`, which isn't committed.
+
+**For anyone else, through the API.** Set `TEXT_PROVIDER=anthropic`. This costs money on every dream. To sign in on your own machine:
 
 ```bash
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart

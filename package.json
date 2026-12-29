@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "compare": "vitest run --config evals/vitest.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
