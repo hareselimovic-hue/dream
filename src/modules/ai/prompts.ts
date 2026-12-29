@@ -1,4 +1,5 @@
 import type { Locale } from "@/i18n/locale";
+import type { TextTask } from "./text-provider";
 
 const LANGUAGE: Record<Locale, string> = {
   bs: "Write in Bosnian: natural, idiomatic, ijekavian, Bosnian standard vocabulary (historija, sedmica, hiljada). Address the person as 'ti'. Avoid verb forms that reveal gender, and never use slash forms like 'htio/la'. Don't translate literally from English.",
@@ -40,6 +41,15 @@ If you ask about a time frame, use the id "when" and option values that are a nu
 - Use details from their answers. Small and true beats grand. No luxury unless they asked for it, no triumphant poses, no idealised or transformed bodies.
 - imagePrompt: English, one concrete scene, faces turned away or partly hidden, no text, no brands, no real people.
 - availablePhotos lists stock photos. Give a scene the id of one only if the photo truly shows that scene.`,
+  searches: `Each scene needs a stock photograph. Write English search words for a stock photo site.
+- specific: 2 to 5 words for what the scene shows: the main thing, the place, the light.
+- broader: 1 to 3 words for the same subject that will surely find something.
+- Only things a camera can see. No names of people, no town names unless the place is famous, nothing private from the story.`,
+  pick: `Choose one stock photograph for each scene from its candidates, judging by what each photo shows.
+- The photo must show the scene's subject or setting. It doesn't need every detail, but nothing in it may contradict the scene: wrong activity, wrong season, wrong kind of place, wrong age of the people.
+- Together the photos should look like one story: similar light, place and mood. Prefer photos where no face is the main subject.
+- Never use a photo twice. No luxury, no posed business shots, no idealised bodies.
+- Leave photo blank when no candidate fits. A blank is better than a wrong picture.`,
   plan: `Write the plan.
 - It is read on a phone, so keep every field short: one sentence, two in "how" and "reality", each under 160 characters.
 - summary: what they're aiming for and how this plan gets there.
@@ -52,7 +62,7 @@ If you ask about a time frame, use the id "when" and option values that are a nu
 - ids: short kebab-case English words. If existingActionIds is present, keep an id when the action is still the same.`,
 };
 
-export function systemPrompt(task: "understand" | "questions" | "story" | "plan", locale: Locale): string {
+export function systemPrompt(task: TextTask, locale: Locale): string {
   const rules = task === "understand" || task === "questions" ? `\n\n${TASKS.questionRules}` : "";
   return `${HOUSE}\n\n${TASKS[task]}${rules}\n\n${LANGUAGE[locale]}`;
 }

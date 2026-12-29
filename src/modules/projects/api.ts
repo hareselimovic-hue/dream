@@ -1,6 +1,7 @@
+import type { Locale } from "@/i18n/locale";
 import type { GoalContext } from "@/modules/goal-intelligence/types";
 import type { GoalInput } from "@/modules/goal-intelligence/understand";
-import type { Blocked, NextQuestions, Rebuilt, Understood } from "@/modules/ai/engine";
+import type { Blocked, NextQuestions, Pictures, Rebuilt, Understood } from "@/modules/ai/engine";
 import type { Answers, Exchange } from "@/modules/questionnaire/types";
 import type { Plan } from "@/modules/roadmap/types";
 import type { Story } from "@/modules/storyboard/types";
@@ -27,6 +28,11 @@ export const api = {
     post<NextQuestions | Blocked>("/api/questions", { context, exchanges }),
   story: (context: GoalContext, exchanges: Exchange[], signal?: AbortSignal) =>
     post<{ status: "ok"; story: Story } | Blocked>("/api/story", { context, exchanges }, signal),
+  pictures: ({ scenes }: Story, locale: Locale, signal?: AbortSignal) =>
+    post<Pictures>("/api/pictures", {
+      locale,
+      scenes: scenes.map(({ id, title, description, caption, imagePrompt }) => ({ id, title, description, caption, imagePrompt })),
+    }, signal),
   plan: (context: GoalContext, exchanges: Exchange[], existingActionIds: string[], signal?: AbortSignal) =>
     post<{ status: "ok"; plan: Plan } | Blocked>("/api/plan", { context, exchanges, existingActionIds }, signal),
   rebuild: ({ goal, locale, domain, answers }: GoalInput & { answers: Answers }, signal?: AbortSignal) =>

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-export type TextTask = "understand" | "questions" | "story" | "plan";
+export type TextTask = "understand" | "questions" | "story" | "plan" | "searches" | "pick";
 
 export interface TextRequest<S extends z.ZodType> {
   task: TextTask;

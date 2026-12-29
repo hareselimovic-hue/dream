@@ -30,6 +30,8 @@ export interface Story extends Omit<StoryBody, "scenes"> {
   source: "rules" | "ai";
   createdAt: string;
   scenes: Scene[];
+  /** True once we searched for photos, so scenes without one stay that way. */
+  picturesSearched?: boolean;
   /** The moment the user described in their own words, if they gave one. */
   moment: string | null;
 }

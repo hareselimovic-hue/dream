@@ -51,6 +51,14 @@ Before using the API, know this:
 
 To add another provider, implement `TextProvider` and add it to `registry.ts`.
 
+## Finding stock photos
+
+Our 83 samples cover common goals only, so a story written by a model often had no pictures. With `IMAGE_PROVIDER=pexels` the model writes search words for each scene, we search Pexels, and the model then chooses by the photo descriptions. It may choose nothing. Dreams saved without pictures are filled in the next time someone opens them.
+
+- **Cost.** Pexels is free. The two extra model calls add about $0.05 per dream at API prices, so text and photos come to about $0.20.
+- **Privacy.** Pexels receives search words from our server, such as "beekeeper orchard spring", never the goal or answers. Photos are served through our server too.
+- **Limits.** The model reads descriptions and doesn't see the photos. People, light and place differ from scene to scene. These are still sample photos and are labelled that way.
+
 ## Adding images
 
 `ImageProvider` receives the scenes, one shared visual direction and, later, a reference photo with a consent date. `capabilities` tells the interface what a provider can really do, so nothing is offered that doesn't work.
@@ -83,7 +91,7 @@ Recommended order: pictures without a personal photo first, and the look of a co
 
 - They match words. An unusual phrasing, a typo or irony can be misread. That is why we say back what we understood and offer "Not quite?".
 - Outside the 21 known intents, plans are general and say so.
-- Sample photos cover common goals. Elsewhere the film shows light and captions only.
+- Sample photos cover common goals. Without a model and photo search, the film elsewhere shows light and captions only.
 
 ## Open questions
 

@@ -46,3 +46,11 @@ export const storyDraft = z.object({
     }),
   ),
 });
+
+export const searchesDraft = z.object({
+  scenes: z.array(z.object({ id: z.string(), specific: z.string(), broader: z.string() })),
+});
+
+export const pickDraft = z.object({
+  scenes: z.array(z.object({ id: z.string(), photo: z.string().describe("id of a candidate, or blank") })),
+});

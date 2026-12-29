@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { button } from "@/components/button";
 import { JourneyBar } from "@/components/journey-bar";
 import { OtherLanguage } from "@/components/other-language";
@@ -10,7 +10,9 @@ import { SampleTag } from "@/components/sample-tag";
 import { WithResults, type Finished } from "@/components/with-project";
 import { fill } from "@/i18n/fill";
 import { useLocale } from "@/i18n/client";
+import { api } from "@/modules/projects/api";
 import { usePhoto } from "@/modules/projects/photo";
+import { updateProject } from "@/modules/projects/store";
 import { progressOf } from "@/modules/roadmap/progress";
 import { buildFilm } from "@/modules/video-rendering/build-film";
 import { FilmPlayer } from "@/modules/video-rendering/film-player";
@@ -21,11 +23,40 @@ export function DreamScreen() {
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** Dreams saved before we could search for photos get theirs on the next visit. */
+function useMissingPictures({ id, story, locale }: Finished): boolean {
+  const [looking, setLooking] = useState(false);
+  const missing = !story.picturesSearched && story.scenes.some((s) => s.image.kind === "none");
+  useEffect(() => {
+    if (!missing) return;
+    const abort = new AbortController();
+    // Waits a beat, so leaving straight away costs nothing.
+    const timer = setTimeout(() => {
+      setLooking(true);
+      api.pictures(story, locale, abort.signal)
+        .then(({ images, searched }) => {
+          if (abort.signal.aborted || !searched) return;
+          const scenes = story.scenes.map((s, i) => (s.image.kind === "none" ? { ...s, image: images[i] } : s));
+          updateProject(id, { story: { ...story, scenes, picturesSearched: true } });
+        })
+        // The dream works without them, and the next visit tries again.
+        .catch(() => {})
+        .finally(() => setLooking(false));
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [missing, id, story, locale]);
+  return looking;
+}
+
 function Dream({ project }: { project: Finished }) {
   const { locale, m } = useLocale();
   const { story, plan, done, title } = project;
   const photo = usePhoto(project.id);
   const [running, setRunning] = useState(false);
+  const looking = useMissingPictures(project);
   const step = progressOf(plan, done).next?.action.title;
   const moment = story.moment && (locale === "bs" ? `„${story.moment}“` : `“${story.moment}”`);
   const film = useMemo(
@@ -56,6 +87,7 @@ function Dream({ project }: { project: Finished }) {
               </p>
               <p className="mt-3 text-lg text-sun-bright">{m.possible}</p>
               {anySample && <SampleTag className="mt-4">{m.dream.photosSample}</SampleTag>}
+              {looking && <p role="status" className="mt-4 text-screen-soft">{m.dream.photosLooking}</p>}
             </>
           }
           ending={
@@ -82,7 +114,7 @@ function Dream({ project }: { project: Finished }) {
               {m.dream.momentsTitle}
             </h2>
             {anySample && <SampleTag className="mt-4">{m.dream.photosSample}</SampleTag>}
-            {anyMissing && <p className="mt-4 max-w-xl text-screen-soft">{m.dream.photosNone}</p>}
+            {anyMissing && !looking && <p className="mt-4 max-w-xl text-screen-soft">{m.dream.photosNone}</p>}
           </div>
           {story.scenes.map((scene, i) => (
             <article key={scene.id} className="relative isolate flex min-h-[82svh] flex-col justify-end overflow-hidden">
@@ -93,6 +125,11 @@ function Dream({ project }: { project: Finished }) {
               <div className="shell pb-12 sm:pb-16">
                 <h3 className="display text-[clamp(2.25rem,8vw,4.5rem)]">{scene.title}</h3>
                 <p className="mt-3 max-w-xl text-lg sm:text-xl">{scene.caption}</p>
+                {scene.image.kind === "sample" && (
+                  <a href={scene.image.creditUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[0.9375rem] text-screen-soft underline underline-offset-4">
+                    {fill(m.dream.photoCredit, { name: scene.image.credit })}
+                  </a>
+                )}
               </div>
             </article>
           ))}

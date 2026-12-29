@@ -45,7 +45,7 @@ All are optional and read on the server only. Copy `.env.example` to `.env.local
 | `TEXT_PROVIDER` | `rules` | `claude-code` or `anthropic` lets a Claude model write questions, stories and plans. See below |
 | `TEXT_MODEL` | `claude-opus-5-6` | Used with `claude-code` and `anthropic` |
 | `AI_DAILY_CALLS` | `200` | Model calls per day and server instance. After that, the built-in rules take over |
-| `IMAGE_PROVIDER` | `samples` | The only choice today |
+| `IMAGE_PROVIDER` | `samples` | `pexels` also searches for free stock photos when none of ours fits. Needs a text model and `PEXELS_API_KEY` |
 
 ### Trying real AI text
 

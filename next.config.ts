@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
     { source: "/blueprint", destination: "/my-plan", permanent: false },
   ],
   images: {
+    // Found stock photos go through our own server, so the browser never contacts Pexels.
+    // No `search` here: the addresses carry size parameters.
+    remotePatterns: [{ protocol: "https", hostname: "images.pexels.com", pathname: "/photos/**" }],
     // Samples are at most 2560 px wide, so larger variants would add nothing.
     deviceSizes: [640, 828, 1080, 1440, 1920, 2560],
   },

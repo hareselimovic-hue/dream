@@ -129,6 +129,8 @@ export const bs: Messages = {
     firstStep: "Tvoj sljedeći korak je stvaran: {step}.",
     moment: "I trenutak iz tvog opisa:",
     photosSample: "Primjeri fotografija, nisu napravljene za tebe",
+    photosLooking: "Tražimo fotografije koje odgovaraju tvom snu…",
+    photoCredit: "Foto: {name}, Pexels",
     photosNone: "Nemamo fotografiju koja ovome odgovara, pa umjesto nje vidiš svjetlo.",
     writtenByRules: "Ovu priču su iz tvojih odgovora sastavila ugrađena pravila, a ne AI.",
     momentsTitle: "Trenuci iz tog dana",

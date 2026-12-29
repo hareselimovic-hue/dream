@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { Locale } from "@/i18n/locale";
 import { understandWithRules, type GoalInput } from "@/modules/goal-intelligence/understand";
 import { goalContextSchema, type GoalContext } from "@/modules/goal-intelligence/types";
-import type { SceneImage } from "@/modules/image-generation/types";
+import type { FoundPhoto, SceneImage } from "@/modules/image-generation/types";
 import { Ctx } from "@/modules/packs/kit";
 import { nextWithRules } from "@/modules/questionnaire/next";
 import {
@@ -16,15 +16,15 @@ import { planBodySchema, type Plan, type PlanBody } from "@/modules/roadmap/type
 import { findUnsafeImagery, findUnsafeText } from "@/modules/safety/output";
 import { screen } from "@/modules/safety/screen";
 import { storyWithRules } from "@/modules/storyboard/rules";
-import { storyBodySchema, type Story, type StoryBody } from "@/modules/storyboard/types";
+import { storyBodySchema, type SceneDraft, type Story, type StoryBody } from "@/modules/storyboard/types";
 import { takeCall } from "./budget";
 import { fixLettersIn } from "./letters";
 import { systemPrompt } from "./prompts";
-import { getImageProvider, getTextProvider } from "./registry";
-import { questionsDraft, storyDraft, understandingDraft, type QuestionDraft } from "./schemas";
+import { getImageProvider, getPhotoSearch, getTextProvider } from "./registry";
+import { pickDraft, questionsDraft, searchesDraft, storyDraft, understandingDraft, type QuestionDraft } from "./schemas";
 import { RefusedError, type TextTask } from "./text-provider";
 
-const TIMEOUT_MS: Record<TextTask, number> = { understand: 25_000, questions: 20_000, story: 50_000, plan: 50_000 };
+const TIMEOUT_MS: Record<TextTask, number> = { understand: 25_000, questions: 20_000, story: 50_000, plan: 50_000, searches: 15_000, pick: 20_000 };
 const ATTEMPTS = 2;
 
 /** One line per call, for cost and health. Never the goal, answers or output. */
@@ -210,6 +210,74 @@ async function finishStory(
   };
 }
 
+export interface Pictures {
+  status: "ok";
+  images: SceneImage[];
+  /** False when searching is switched off or didn't work this time. */
+  searched: boolean;
+}
+
+/**
+ * Finds a stock photograph for each scene. The model writes search words and
+ * then judges what came back, because the first result is often off the mark.
+ */
+export async function findPictures(scenes: SceneDraft[], locale: Locale): Promise<Pictures> {
+  const none: Pictures = { status: "ok", images: scenes.map(() => ({ kind: "none" })), searched: false };
+  const search = getPhotoSearch();
+  // Scenes can come from the browser, so they get the same checks as anything else.
+  if (!search || findUnsafeImagery(scenes.map((s) => s.imagePrompt))) return none;
+  const shown = scenes.map(({ id, imagePrompt }) => ({ id, shows: imagePrompt }));
+  const words = await ask("searches", locale, searchesDraft, { scenes: shown }, (draft) => {
+    const byScene = new Map(draft.scenes.map((s) => [s.id, [s.specific, s.broader].filter((w) => w.trim())]));
+    if (!scenes.every((s) => byScene.get(s.id)?.length)) throw new Error("a scene has no search words");
+    return byScene;
+  });
+  if (!words) return none;
+
+  const found = await Promise.all(scenes.map(async (scene) => {
+    const lists = await Promise.all(words.get(scene.id)!.map((w) => search(w.slice(0, 80)).catch(() => null)));
+    if (lists.every((list) => !list)) log({ task: "photo search", outcome: "failed" });
+    const usable = lists.flatMap((list) => list ?? []).filter((photo) => !findUnsafeImagery([photo.shows]));
+    return new Map(usable.map((photo) => [photo.id, photo]));
+  }));
+  if (found.every((photos) => !photos.size)) return none;
+
+  const chosen = await ask(
+    "pick", locale, pickDraft,
+    { scenes: shown.map((s, i) => ({ ...s, candidates: [...found[i].values()].map(({ id, shows }) => ({ id, shows })) })) },
+    (draft) => {
+      const used = new Set<string>();
+      return scenes.map((scene, i): FoundPhoto | null => {
+        const photo = found[i].get(draft.scenes.find((s) => s.id === scene.id)?.photo ?? "");
+        if (!photo || used.has(photo.id)) return null;
+        used.add(photo.id);
+        return photo;
+      });
+    },
+  );
+  if (!chosen) return none;
+  return {
+    status: "ok", searched: true,
+    images: chosen.map((photo, i) => photo
+      ? {
+          kind: "sample", src: photo.src, width: photo.width, height: photo.height, focusX: 50,
+          alt: scenes[i].description, credit: photo.credit, creditUrl: photo.creditUrl,
+        }
+      : { kind: "none" }),
+  };
+}
+
+/** Our own samples first, then a search for the scenes they can't show. */
+async function withFoundPictures(story: Story, locale: Locale): Promise<Story> {
+  if (story.scenes.every((s) => s.image.kind !== "none")) return story;
+  const { images, searched } = await findPictures(story.scenes, locale);
+  if (!searched) return story;
+  return {
+    ...story, picturesSearched: true,
+    scenes: story.scenes.map((s, i) => (s.image.kind === "none" ? { ...s, image: images[i] } : s)),
+  };
+}
+
 export async function writeStory(goal: GoalContext, exchanges: Exchange[]): Promise<{ status: "ok"; story: Story } | Blocked> {
   const context = screened(goal, exchanges);
   if (isBlocked(context)) return context;
@@ -230,7 +298,8 @@ export async function writeStory(goal: GoalContext, exchanges: Exchange[]): Prom
     },
   );
   const { body, samples } = byModel ?? builtIn;
-  return { status: "ok", story: await finishStory(body, samples, byModel ? "ai" : "rules", exchanges) };
+  const story = await finishStory(body, samples, byModel ? "ai" : "rules", exchanges);
+  return { status: "ok", story: await withFoundPictures(story, goal.locale) };
 }
 
 function finishPlan(body: PlanBody, source: Plan["source"], c: Ctx): Plan {

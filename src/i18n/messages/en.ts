@@ -128,6 +128,8 @@ export const en = {
     firstStep: "Your next step is real: {step}.",
     moment: "And the moment you described:",
     photosSample: "Sample photos, not made for you",
+    photosLooking: "Looking for photos that fit your dream…",
+    photoCredit: "Photo: {name}, Pexels",
     photosNone: "We don’t have a photo that fits this, so you see light instead.",
     writtenByRules: "This story was put together from your answers by built-in rules, not by AI.",
     momentsTitle: "Moments from that day",

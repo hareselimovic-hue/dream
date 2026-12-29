@@ -2,6 +2,10 @@ import { z } from "zod";
 import { LOCALES } from "@/i18n/locale";
 import { DOMAIN_IDS, GOAL_MAX, GOAL_MIN, goalContextSchema } from "@/modules/goal-intelligence/types";
 import { answerSchema, exchangeSchema, questionSchema } from "@/modules/questionnaire/types";
+import { storyBodySchema } from "@/modules/storyboard/types";
+
+/** The scenes of a finished story, to look for photos again. */
+export const picturesInput = z.object({ locale: z.enum(LOCALES), scenes: storyBodySchema.shape.scenes });
 
 const MAX_BODY = 24_000;
 

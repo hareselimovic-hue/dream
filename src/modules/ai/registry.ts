@@ -1,7 +1,8 @@
 import "server-only";
 
 import { sampleImageProvider } from "@/modules/image-generation/samples";
-import type { ImageProvider } from "@/modules/image-generation/types";
+import { pexelsSearch } from "@/modules/image-generation/pexels";
+import type { ImageProvider, PhotoSearch } from "@/modules/image-generation/types";
 import { anthropicTextProvider } from "./anthropic";
 import { claudeCodeTextProvider } from "./claude-code";
 import type { TextProvider } from "./text-provider";
@@ -25,6 +26,13 @@ export function getTextProvider(): TextProvider | null {
 
 export function getImageProvider(): ImageProvider {
   const id = process.env.IMAGE_PROVIDER || "samples";
-  if (id === "samples") return sampleImageProvider;
-  throw new Error(`IMAGE_PROVIDER="${id}" is not a known provider. Known: samples`);
+  if (id === "samples" || id === "pexels") return sampleImageProvider;
+  throw new Error(`IMAGE_PROVIDER="${id}" is not a known provider. Known: samples, pexels`);
+}
+
+/** Looks for stock photos when our own samples don't fit. Null unless switched on. */
+export function getPhotoSearch(): PhotoSearch | null {
+  if (process.env.IMAGE_PROVIDER !== "pexels") return null;
+  if (!process.env.PEXELS_API_KEY) throw new Error("IMAGE_PROVIDER=pexels needs PEXELS_API_KEY");
+  return pexelsSearch(process.env.PEXELS_API_KEY);
 }

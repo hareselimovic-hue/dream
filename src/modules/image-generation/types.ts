@@ -21,6 +21,19 @@ export type SceneImage =
 
 export type SamplePicture = Extract<SceneImage, { kind: "sample" }>;
 
+/** A stock photograph from a search, before anyone decided that it fits. */
+export interface FoundPhoto {
+  id: string;
+  shows: string;
+  src: string;
+  width: number;
+  height: number;
+  credit: string;
+  creditUrl: string;
+}
+
+export type PhotoSearch = (words: string) => Promise<FoundPhoto[]>;
+
 /** What a provider can do, so the interface only offers what really works. */
 export interface ImageCapabilities {
   /** Makes new images from prompts. */

@@ -59,7 +59,7 @@ Dreams written by the rules are replayed in the new language when someone switch
 ## Privacy and security
 
 - **Photos** are resized and re-encoded in the browser, which strips location data. They stay in `sessionStorage` until the tab closes, need consent, and are never part of a request. An end-to-end test checks this.
-- **Goals and answers** go to our own server for generation and aren't stored there. They are saved in the browser's `localStorage`. With `TEXT_PROVIDER=anthropic` or `claude-code` they also go to Anthropic.
+- **Goals and answers** go to our own server for generation and aren't stored there. They are saved in the browser's `localStorage`. With `TEXT_PROVIDER=anthropic` or `claude-code` they also go to Anthropic. With `IMAGE_PROVIDER=pexels`, search words for the scenes go to Pexels.
 - **Logs** hold the task, duration, tokens and kind of error. Never what someone wrote.
 - **Keys** are server-side variables. `ai/registry.ts` imports `server-only`, so the build breaks if browser code uses it.
 - **Not in place yet:** rate limits per visitor, security headers, a privacy policy and a moderation service. All are needed before a public launch.
